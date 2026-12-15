@@ -1,0 +1,201 @@
+package io.github.mostavassoli.pgrace;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+
+import io.github.mostavassoli.pgrace.RaceReport.InvariantStatus;
+import io.github.mostavassoli.pgrace.RaceReport.Outcome;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PgRaceTest {
+    private static final DataSource UNUSED = proxy(DataSource.class, (p, method, args) -> {
+        throw new AssertionError("Unexpected call to " + method.getName());
+    });
+
+    @ParameterizedTest
+    @ValueSource(strings = {"40P01", "40001"})
+    void recognizesConflictsDeepInCauseChainBeforeBusinessRejections(String sqlState) {
+        var exception = new IllegalArgumentException(new SQLException("wrapped",
+                "22000", new SQLException("conflict", sqlState)));
+        assertEquals(Outcome.DB_CONFLICT, PgRace.classify(exception, List.of(IllegalArgumentException.class)));
+    }
+
+    @Test
+    void classifiesOnlyDeclaredBusinessRejectionsAndConflicts() {
+        assertEquals(Outcome.REJECTED, PgRace.classify(new IllegalArgumentException(), List.of(RuntimeException.class)));
+        assertEquals(Outcome.ERROR, PgRace.classify(new SQLException("other", "23505"), List.of()));
+        assertEquals(Outcome.ERROR, PgRace.classify(new AssertionError("operation assertion"), List.of()));
+        assertEquals(Outcome.ERROR, PgRace.classify(new RuntimeException(new IllegalArgumentException()),
+                List.of(IllegalArgumentException.class)));
+    }
+
+    @Test
+    void handlesCyclicCauses() {
+        var one = new Exception();
+        var two = new Exception(one);
+        one.initCause(two);
+        assertEquals(Outcome.ERROR, PgRace.classify(one, List.of()));
+    }
+
+    @Test
+    void validatesArgumentsBeforeUsingTheDataSource() {
+        var race = PgRace.on(UNUSED);
+        assertThrows(NullPointerException.class, () -> PgRace.on(null));
+        assertThrows(IllegalArgumentException.class, () -> race.race(1, () -> {}));
+        assertThrows(NullPointerException.class, () -> race.race(2, null));
+        assertThrows(IllegalArgumentException.class, () -> race.trials(0));
+        assertThrows(IllegalArgumentException.class, () -> race.trialTimeout(Duration.ZERO));
+        assertThrows(IllegalArgumentException.class, () -> race.trialTimeout(Duration.ofSeconds(-1)));
+        assertThrows(IllegalArgumentException.class, () -> race.expectSuccesses(-1));
+        assertThrows(IllegalArgumentException.class, () -> race.reset(" "));
+        assertThrows(IllegalArgumentException.class, () -> race.invariant(" ", "SELECT true"));
+        assertThrows(IllegalArgumentException.class, () -> race.invariant("rule", " "));
+        assertThrows(NullPointerException.class, () -> race.rejectsWith(IllegalStateException.class, null));
+        assertThrows(IllegalStateException.class, race::run);
+        race.race(2, () -> {});
+        assertThrows(IllegalStateException.class, race::run);
+        race.expectSuccesses(3);
+        assertThrows(IllegalStateException.class, race::run);
+    }
+
+    @Test
+    void successSummaryDoesNotClaimProof() {
+        var allStarted = new CountDownLatch(3);
+        var report = PgRace.on(UNUSED).race(3, () -> {
+            assertFalse(Thread.currentThread().isVirtual());
+            allStarted.countDown();
+            assertTrue(allStarted.await(5, TimeUnit.SECONDS));
+        }).expectSuccesses(3).trials(2).run();
+        assertEquals("No violation seen in 2 trials. This is not proof that none can happen.", report.toString());
+        assertTrue(report.firstFailingTrial().isEmpty());
+        report.assertNoViolations();
+    }
+
+    @Test
+    void failureSummaryIncludesFirstFailingTrialAndCounts() {
+        var attempted = new AtomicInteger();
+        var report = PgRace.on(UNUSED).race(2, () -> {
+            if (attempted.getAndIncrement() >= 2) {
+                throw new IllegalStateException("sold out");
+            }
+        }).rejectsWith(IllegalStateException.class).expectSuccesses(2).trials(3).run();
+        assertEquals(2, report.violatedTrials());
+        var first = report.firstFailingTrial().orElseThrow();
+        assertEquals(2, first.number());
+        assertEquals(2, first.counts().get(Outcome.REJECTED));
+        assertEquals(0, first.counts().get(Outcome.ERROR));
+        assertEquals(2, first.expectedSuccesses());
+        var message = assertThrows(AssertionError.class, report::assertNoViolations).getMessage();
+        assertTrue(message.startsWith("VIOLATED in 2 of 3 trials."));
+        assertTrue(message.contains("number=2"));
+        assertTrue(message.contains("REJECTED=2"));
+    }
+
+    @Test
+    void timeoutAbortsWithoutResettingAgainWhileOperationsAreStillRunning() throws InterruptedException {
+        var resets = new AtomicInteger();
+        var statement = proxy(Statement.class, (p, method, args) -> switch (method.getName()) {
+            case "execute" -> { resets.incrementAndGet(); yield false; }
+            case "close" -> null;
+            default -> throw new AssertionError(method.getName());
+        });
+        var connection = proxy(Connection.class, (p, method, args) -> switch (method.getName()) {
+            case "setAutoCommit", "commit", "close" -> null;
+            case "createStatement" -> statement;
+            default -> throw new AssertionError(method.getName());
+        });
+        var source = proxy(DataSource.class, (p, method, args) -> connection);
+        var started = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        var stopped = new CountDownLatch(2);
+        try {
+            var failure = assertThrows(AssertionError.class, () -> PgRace.on(source).reset("reset")
+                    .race(2, () -> {
+                        started.countDown();
+                        try {
+                            while (true) {
+                                try {
+                                    release.await();
+                                    break;
+                                } catch (InterruptedException ignored) {
+                                    // Model an operation that does not honor cancellation.
+                                }
+                            }
+                        } finally {
+                            stopped.countDown();
+                        }
+                    })
+                    .expectSuccesses(2).trials(3).trialTimeout(Duration.ofSeconds(1)).run());
+            assertTrue(failure.getMessage().contains("Trial 1 timed out"));
+            assertEquals(0, started.getCount());
+            assertEquals(2, stopped.getCount());
+            assertEquals(1, resets.get());
+        } finally {
+            release.countDown();
+            assertTrue(stopped.await(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void acceptsTrueAndFalseAsDistinctResults() throws SQLException {
+        assertEquals(InvariantStatus.PASS, status(1, "bool", true));
+        assertEquals(InvariantStatus.FAIL, status(1, "bool", false));
+    }
+
+    @Test
+    void rejectsNoRow() throws SQLException {
+        assertEquals(InvariantStatus.ERROR, status(1, "bool"));
+    }
+
+    @Test
+    void rejectsNull() throws SQLException {
+        assertEquals(InvariantStatus.ERROR, status(1, "bool", (Object) null));
+    }
+
+    @Test
+    void rejectsTwoRows() throws SQLException {
+        assertEquals(InvariantStatus.ERROR, status(1, "bool", true, true));
+    }
+
+    @Test
+    void rejectsNonBooleanAndExtraColumns() throws SQLException {
+        assertEquals(InvariantStatus.ERROR, status(1, "text", "true"));
+        assertEquals(InvariantStatus.ERROR, status(1, "bit", true));
+        assertEquals(InvariantStatus.ERROR, status(2, "bool", true));
+    }
+
+    private static InvariantStatus status(int columns, String type, Object... values) throws SQLException {
+        var metadata = proxy(ResultSetMetaData.class, (p, method, args) -> switch (method.getName()) {
+            case "getColumnCount" -> columns;
+            case "getColumnTypeName" -> type;
+            default -> throw new AssertionError(method.getName());
+        });
+        var index = new AtomicInteger(-1);
+        var rows = proxy(ResultSet.class, (p, method, args) -> switch (method.getName()) {
+            case "getMetaData" -> metadata;
+            case "next" -> index.incrementAndGet() < values.length;
+            case "getObject" -> values[index.get()];
+            default -> throw new AssertionError(method.getName());
+        });
+        return PgRace.readInvariant("rule", rows).status();
+    }
+
+    private static <T> T proxy(Class<T> type, InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, handler));
+    }
+}

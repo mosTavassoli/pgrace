@@ -1,5 +1,7 @@
 # pgrace
 
+[![CI](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml)
+
 pgrace races real Java operations against PostgreSQL and checks whether the committed data breaks your business rules.
 
 ## Install
@@ -51,12 +53,22 @@ report.assertNoViolations();
 
 The start gate improves the chance of overlap. It cannot guarantee that SQL overlaps or that a bug shows up. A pass means no violation was seen, not that none can happen.
 
-## Windows measurement
+## Measurement results
 
-All recorded measurements so far are from Windows. There are no Linux results yet.
+Each run used 20 operations per trial and 100 trials per shop.
 
-The [rerun on December 15, 2026](results/detection-2026-12-15T045555-196-85c0d250-windows.md) used 20 operations per trial and 100 trials per shop. The naive shop had **99/100 violated trials and 0/100 error trials**. The fixed shop had **0/100 violated trials and 0/100 error trials**. Both met their PLAN targets.
+| Metric | [Windows rerun](results/detection-2026-12-15T045555-196-85c0d250-windows.md) | [Linux GitHub runner](results/detection-2026-12-15T040232-132-e791945d-linux.md) |
+| --- | --- | --- |
+| Naive: violated trials | 99/100 | 98/100 |
+| Naive: error trials | 0/100 | 0/100 |
+| Fixed: violated trials | 0/100 | 0/100 |
+| Fixed: error trials | 0/100 | 0/100 |
+| PLAN targets | Both met | Both met |
 
-The [first run](results/detection-2026-12-15-windows.md) reported 99/100 violated trials for the naive shop and 0/100 for the fixed shop. That report is unchanged. The revised harness separates violations from errors and saves completed trials if the run aborts.
+The Linux report is the original artifact from [GitHub Actions run 49459748533](https://github.com/mosTavassoli/pgrace/actions/runs/49459748533). The naive shop averaged 11.31 successful operations per trial on Linux (1,131 total) versus 18.13 on the Windows rerun (1,813 total).
+
+These are results from one machine per platform. We do not know why one naive trial on Windows and two on Linux were clean. A pass means no violation was seen, not that none can happen.
+
+The [first Windows run](results/detection-2026-12-15-windows.md) also reported 99/100 violated trials for the naive shop and 0/100 for the fixed shop. It used the original harness, before violations and errors were counted separately.
 
 Run `mvn -Pmeasure verify` from the repository root to measure locally. Each run writes a new results file. The default `mvn verify` does not run the measurement.

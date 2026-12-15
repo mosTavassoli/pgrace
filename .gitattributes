@@ -1,0 +1,2 @@
+# Keep downloaded Linux measurement artifacts byte-identical on Windows.
+results/detection-*-linux.md -text

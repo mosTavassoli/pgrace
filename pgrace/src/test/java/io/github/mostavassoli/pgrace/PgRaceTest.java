@@ -9,13 +9,17 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
+import io.github.mostavassoli.pgrace.RaceReport.InvariantResult;
 import io.github.mostavassoli.pgrace.RaceReport.InvariantStatus;
 import io.github.mostavassoli.pgrace.RaceReport.Outcome;
+import io.github.mostavassoli.pgrace.RaceReport.TrialResult;
+import io.github.mostavassoli.pgrace.RaceReport.TrialStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -82,6 +86,8 @@ class PgRaceTest {
             assertTrue(allStarted.await(5, TimeUnit.SECONDS));
         }).expectSuccesses(3).trials(2).run();
         assertEquals("No violation seen in 2 trials. This is not proof that none can happen.", report.toString());
+        assertEquals(TrialStatus.OK, report.trials().getFirst().status());
+        assertEquals(0, report.errorTrials());
         assertTrue(report.firstFailingTrial().isEmpty());
         report.assertNoViolations();
     }
@@ -95,19 +101,57 @@ class PgRaceTest {
             }
         }).rejectsWith(IllegalStateException.class).expectSuccesses(2).trials(3).run();
         assertEquals(2, report.violatedTrials());
+        assertEquals(0, report.errorTrials());
         var first = report.firstFailingTrial().orElseThrow();
+        assertEquals(TrialStatus.VIOLATED, first.status());
         assertEquals(2, first.number());
         assertEquals(2, first.counts().get(Outcome.REJECTED));
         assertEquals(0, first.counts().get(Outcome.ERROR));
         assertEquals(2, first.expectedSuccesses());
         var message = assertThrows(AssertionError.class, report::assertNoViolations).getMessage();
-        assertTrue(message.startsWith("VIOLATED in 2 of 3 trials."));
+        assertTrue(message.startsWith("VIOLATED in 2 of 3 trials; errors in 0."));
         assertTrue(message.contains("number=2"));
         assertTrue(message.contains("REJECTED=2"));
     }
 
     @Test
-    void timeoutAbortsWithoutResettingAgainWhileOperationsAreStillRunning() throws InterruptedException {
+    void distinguishesFailedInvariantsFromInvariantErrors() {
+        var counts = Map.of(Outcome.SUCCESS, 2, Outcome.ERROR, 0);
+        var failed = new InvariantResult("stock is zero", InvariantStatus.FAIL, "");
+        var malformed = new InvariantResult("reservation count", InvariantStatus.ERROR, "SQL returned null");
+        var violation = new TrialResult(2, counts, List.of(failed), 2, null);
+        var error = new TrialResult(1, counts, List.of(failed, malformed), 1, null);
+        var report = new RaceReport(List.of(error, violation));
+        assertEquals(TrialStatus.VIOLATED, violation.status());
+        assertEquals(TrialStatus.ERROR, error.status());
+        assertFalse(error.violated());
+        assertEquals(1, report.violatedTrials());
+        assertEquals(1, report.errorTrials());
+        assertSame(error, report.firstFailingTrial().orElseThrow());
+        assertTrue(assertThrows(AssertionError.class, report::assertNoViolations).getMessage()
+                .startsWith("VIOLATED in 1 of 2 trials; errors in 1."));
+    }
+
+    @Test
+    void operationErrorRetainsOriginalThrowableAndCauseChain() {
+        var root = new SQLException("database unavailable", "08001");
+        var middle = new IllegalStateException("reservation failed", root);
+        var failure = new RuntimeException("wrapped by service", middle);
+        root.initCause(failure);
+        var report = PgRace.on(UNUSED).race(2, () -> { throw failure; }).expectSuccesses(2).run();
+        assertEquals(0, report.violatedTrials());
+        assertEquals(1, report.errorTrials());
+        var trial = report.firstFailingTrial().orElseThrow();
+        assertEquals(TrialStatus.ERROR, trial.status());
+        assertEquals(2, trial.counts().get(Outcome.ERROR));
+        assertSame(failure, trial.firstOperationFailure());
+        var evidence = trial.firstOperationError();
+        assertEquals(failure + "; caused by " + middle + "; caused by " + root + "; caused by [cycle]", evidence);
+        assertTrue(assertThrows(AssertionError.class, report::assertNoViolations).getMessage().contains(evidence));
+    }
+
+    @Test
+    void timeoutKeepsCompletedTrialsWithoutResettingWhileWorkersAreStillRunning() throws InterruptedException {
         var resets = new AtomicInteger();
         var statement = proxy(Statement.class, (p, method, args) -> switch (method.getName()) {
             case "execute" -> { resets.incrementAndGet(); yield false; }
@@ -124,8 +168,11 @@ class PgRaceTest {
         var release = new CountDownLatch(1);
         var stopped = new CountDownLatch(2);
         try {
-            var failure = assertThrows(AssertionError.class, () -> PgRace.on(source).reset("reset")
+            var failure = assertThrows(RaceAbortedError.class, () -> PgRace.on(source).reset("reset")
                     .race(2, () -> {
+                        if (resets.get() == 1) {
+                            return;
+                        }
                         started.countDown();
                         try {
                             while (true) {
@@ -141,10 +188,15 @@ class PgRaceTest {
                         }
                     })
                     .expectSuccesses(2).trials(3).trialTimeout(Duration.ofSeconds(1)).run());
-            assertTrue(failure.getMessage().contains("Trial 1 timed out"));
+            assertTrue(failure.getMessage().contains("Trial 2 timed out"));
+            assertTrue(failure.getMessage().contains("1 of 3 trials completed"));
+            var partial = failure.partialReport();
+            assertEquals(1, partial.trials().size());
+            assertEquals(TrialStatus.OK, partial.trials().getFirst().status());
+            assertEquals(2, partial.trials().getFirst().counts().get(Outcome.SUCCESS));
             assertEquals(0, started.getCount());
             assertEquals(2, stopped.getCount());
-            assertEquals(1, resets.get());
+            assertEquals(2, resets.get());
         } finally {
             release.countDown();
             assertTrue(stopped.await(5, TimeUnit.SECONDS));

@@ -84,3 +84,8 @@ check pgrace's own logic and that the fixed version never violates), not "the na
 - Disposable test databases only. No real data or credentials.
 - Claims must match the evidence, including bad numbers.
 - Nothing public (GitHub repo, posts) without the owner's OK.
+
+## v1 deviations — 2026-12-15
+
+- The pool-size warning is deferred. Size the pool for the worker count yourself.
+- After the first Windows run, the harness was changed to count business violations separately from errors, preserve completed trials on abort, and write a new evidence file per run before surfacing a failure. The original targets above are unchanged; a run with error trials cannot meet the target for either shop.

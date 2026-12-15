@@ -6,6 +6,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.mostavassoli.pgrace.PgRace;
 import io.github.mostavassoli.pgrace.RaceReport.InvariantStatus;
 import io.github.mostavassoli.pgrace.RaceReport.Outcome;
+import io.github.mostavassoli.pgrace.RaceReport.TrialStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ class ShopTest {
         report.assertNoViolations();
         assertEquals(20, report.trials().size());
         assertEquals(0, report.violatedTrials());
+        assertEquals(0, report.errorTrials());
         for (var trial : report.trials()) {
             assertEquals(1, trial.counts().get(Outcome.SUCCESS));
             assertEquals(19, trial.counts().get(Outcome.REJECTED));
@@ -66,7 +68,7 @@ class ShopTest {
             assertEquals(20, trial.counts().values().stream().mapToInt(Integer::intValue).sum());
             assertEquals(2, trial.invariants().size());
         }
-        assertEquals(report.trials().stream().anyMatch(trial -> trial.violated()),
+        assertEquals(report.violatedTrials() + report.errorTrials() != 0,
                 report.firstFailingTrial().isPresent());
     }
 
@@ -75,6 +77,9 @@ class ShopTest {
         var report = PgRace.on(pool).race(2, () -> { throw new IllegalStateException("unexpected failure"); })
                 .invariant("always true", "SELECT true").run();
         var trial = report.firstFailingTrial().orElseThrow();
+        assertEquals(TrialStatus.ERROR, trial.status());
+        assertEquals(0, report.violatedTrials());
+        assertEquals(1, report.errorTrials());
         assertEquals(2, trial.counts().get(Outcome.ERROR));
         assertEquals(InvariantStatus.PASS, trial.invariants().getFirst().status());
         assertTrue(assertThrows(AssertionError.class, report::assertNoViolations).getMessage()
@@ -87,6 +92,8 @@ class ShopTest {
                 .invariant("null", "SELECT NULL::boolean")
                 .invariant("bit", "SELECT B'1'").run();
         var checks = report.firstFailingTrial().orElseThrow().invariants();
+        assertEquals(0, report.violatedTrials());
+        assertEquals(1, report.errorTrials());
         assertEquals(InvariantStatus.ERROR, checks.get(0).status());
         assertEquals(InvariantStatus.ERROR, checks.get(1).status());
         assertThrows(AssertionError.class, report::assertNoViolations);

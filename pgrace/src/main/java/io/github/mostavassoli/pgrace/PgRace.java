@@ -25,7 +25,7 @@ import io.github.mostavassoli.pgrace.RaceReport.TrialResult;
 public final class PgRace {
     private record Invariant(String name, String sql) {}
 
-    private record OperationResult(Outcome outcome, String error) {}
+    private record OperationResult(Outcome outcome, Throwable error) {}
 
     private final DataSource dataSource;
     private final List<Invariant> invariants = new ArrayList<>();
@@ -111,12 +111,12 @@ public final class PgRace {
         }
         var results = new ArrayList<TrialResult>();
         for (int i = 0; i < trials; i++) {
-            results.add(runTrial(i + 1));
+            results.add(runTrial(i + 1, results));
         }
         return new RaceReport(results);
     }
 
-    private TrialResult runTrial(int number) {
+    private TrialResult runTrial(int number, List<TrialResult> completed) {
         long start = System.nanoTime();
         long budget = TimeUnit.NANOSECONDS.convert(timeout);
         var trial = new FutureTask<>(() -> executeTrial(number, start, budget));
@@ -125,23 +125,24 @@ public final class PgRace {
             return trial.get(Math.max(0, budget - (System.nanoTime() - start)), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
             trial.cancel(true);
-            throw timeoutFailure(number, e);
+            throw timeoutFailure(number, e, completed);
         } catch (InterruptedException e) {
             trial.cancel(true);
             Thread.currentThread().interrupt();
-            throw new AssertionError("Trial " + number + " was interrupted; run aborted.", e);
+            throw new RaceAbortedError("Trial " + number + " was interrupted. Work may still be running",
+                    e, new RaceReport(completed), trials);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof TimeoutException) {
-                throw timeoutFailure(number, e.getCause());
+                throw timeoutFailure(number, e.getCause(), completed);
             }
-            throw new AssertionError("Trial " + number + " could not complete; run aborted: " + e.getCause(),
-                    e.getCause());
+            throw new RaceAbortedError("Trial " + number + " could not complete: " + e.getCause(),
+                    e.getCause(), new RaceReport(completed), trials);
         }
     }
 
-    private AssertionError timeoutFailure(int number, Throwable cause) {
-        return new AssertionError("Trial " + number + " timed out after " + timeout
-                + "; run aborted without starting another trial. Work may still be running.", cause);
+    private RaceAbortedError timeoutFailure(int number, Throwable cause, List<TrialResult> completed) {
+        return new RaceAbortedError("Trial " + number + " timed out after " + timeout + ". Work may still be running",
+                cause, new RaceReport(completed), trials);
     }
 
     private TrialResult executeTrial(int number, long start, long budget) throws Exception {
@@ -155,7 +156,7 @@ public final class PgRace {
         for (var outcome : Outcome.values()) {
             counts.put(outcome, 0);
         }
-        String firstError = null;
+        Throwable firstError = null;
         for (var result : outcomes) {
             counts.merge(result.outcome(), 1, Integer::sum);
             if (firstError == null && result.outcome() == Outcome.ERROR) {
@@ -210,8 +211,7 @@ public final class PgRace {
                         outcomes[index] = new OperationResult(Outcome.SUCCESS, null);
                     } catch (Throwable failure) {
                         var outcome = classify(failure, rejections);
-                        outcomes[index] = new OperationResult(outcome,
-                                outcome == Outcome.ERROR ? failure.toString() : null);
+                        outcomes[index] = new OperationResult(outcome, outcome == Outcome.ERROR ? failure : null);
                     }
                 });
                 threads.add(thread);

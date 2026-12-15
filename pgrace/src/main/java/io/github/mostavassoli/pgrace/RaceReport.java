@@ -2,6 +2,7 @@ package io.github.mostavassoli.pgrace;
 
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,22 +12,62 @@ public final class RaceReport {
 
     public enum InvariantStatus { PASS, FAIL, ERROR }
 
+    public enum TrialStatus { OK, VIOLATED, ERROR }
+
     /** Detail is empty unless the invariant could not be evaluated. */
     public record InvariantResult(String name, InvariantStatus status, String detail) {}
 
-    /** Trial numbers start at one. A null expectedSuccesses means no count was specified. */
+    /** Trial numbers start at one. A null expectedSuccesses means no count was specified.
+     *  A null firstOperationFailure means no operation errored. */
     public record TrialResult(int number, Map<Outcome, Integer> counts,
                               List<InvariantResult> invariants, Integer expectedSuccesses,
-                              String firstOperationError) {
+                              Throwable firstOperationFailure) {
         public TrialResult {
             counts = Collections.unmodifiableMap(new EnumMap<>(counts));
             invariants = List.copyOf(invariants);
         }
 
         public boolean violated() {
-            return counts.get(Outcome.ERROR) != 0
-                    || (expectedSuccesses != null && !expectedSuccesses.equals(counts.get(Outcome.SUCCESS)))
-                    || invariants.stream().anyMatch(result -> result.status() != InvariantStatus.PASS);
+            return status() == TrialStatus.VIOLATED;
+        }
+
+        public TrialStatus status() {
+            if (counts.get(Outcome.ERROR) != 0) {
+                return TrialStatus.ERROR;
+            }
+            boolean violation = expectedSuccesses != null && !expectedSuccesses.equals(counts.get(Outcome.SUCCESS));
+            for (var invariant : invariants) {
+                if (invariant.status() == InvariantStatus.ERROR) {
+                    return TrialStatus.ERROR;
+                }
+                violation |= invariant.status() == InvariantStatus.FAIL;
+            }
+            return violation ? TrialStatus.VIOLATED : TrialStatus.OK;
+        }
+
+        /** The first operation error and its cause chain, or null if no operation errored. */
+        public String firstOperationError() {
+            if (firstOperationFailure == null) {
+                return null;
+            }
+            var detail = new StringBuilder(firstOperationFailure.toString());
+            var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+            seen.add(firstOperationFailure);
+            for (var cause = firstOperationFailure.getCause(); cause != null; cause = cause.getCause()) {
+                if (!seen.add(cause)) {
+                    detail.append("; caused by [cycle]");
+                    break;
+                }
+                detail.append("; caused by ").append(cause);
+            }
+            return detail.toString();
+        }
+
+        @Override
+        public String toString() {
+            return "TrialResult[number=" + number + ", status=" + status() + ", counts=" + counts
+                    + ", invariants=" + invariants + ", expectedSuccesses=" + expectedSuccesses
+                    + ", firstOperationError=" + firstOperationError() + "]";
         }
     }
 
@@ -44,8 +85,12 @@ public final class RaceReport {
         return trials.stream().filter(TrialResult::violated).count();
     }
 
+    public long errorTrials() {
+        return trials.stream().filter(trial -> trial.status() == TrialStatus.ERROR).count();
+    }
+
     public Optional<TrialResult> firstFailingTrial() {
-        return trials.stream().filter(TrialResult::violated).findFirst();
+        return trials.stream().filter(trial -> trial.status() != TrialStatus.OK).findFirst();
     }
 
     public void assertNoViolations() {
@@ -57,10 +102,12 @@ public final class RaceReport {
     @Override
     public String toString() {
         long violations = violatedTrials();
-        if (violations == 0) {
+        long errors = errorTrials();
+        if (violations == 0 && errors == 0) {
             return "No violation seen in " + trials.size() + " trials. This is not proof that none can happen.";
         }
-        return "VIOLATED in " + violations + " of " + trials.size() + " trials. First failing trial: "
+        return "VIOLATED in " + violations + " of " + trials.size() + " trials; errors in " + errors
+                + ". First failing trial: "
                 + firstFailingTrial().orElseThrow();
     }
 }

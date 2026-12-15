@@ -47,15 +47,26 @@ or without the owner's approval.
    `pgrace-spring-example/pom.xml`. Update the `pgrace-parent` version in
    `pgrace-example/pom.xml` to match. Do not change the Spring Boot parent
    version. Run `mvn verify` and commit the release version.
-2. From the repository root, run `mvn -Prelease deploy` without `-Dgpg.skip`.
-   Maven signs the POM and all three JARs. The Central plugin generates the
+2. From the repository root, release only the library (this keeps the root and
+   both examples out of the release build entirely):
+
+   ```sh
+   mvn -f pgrace/pom.xml -Prelease clean deploy
+   ```
+
+   Do not add `-Dgpg.skip`. Maven signs the POM and all three JARs. The Central plugin generates the
    checksums, uploads the bundle, and waits for validation. It does not publish.
 3. Open [Deployments](https://central.sonatype.com/publishing/deployments).
    Check that the validated deployment contains only
    `io.github.mostavassoli:pgrace:0.1.0`, then click **Publish**. Wait until it
    shows **Published**.
-4. Tag the release commit with `git tag -a v0.1.0 -m "Release 0.1.0"`. Set the
-   same four versions to `0.1.1-SNAPSHOT` and commit the change.
+4. Tag the release commit with `git tag -a v0.1.0 -m "Release 0.1.0"` and push
+   it: `git push origin v0.1.0`. Update the README install section to use
+   version `0.1.0` from Maven Central (no clone, no `mavenLocal()`).
+5. Set the same four versions to `0.1.1-SNAPSHOT` and commit the change.
+
+`keyserver.ubuntu.com` is enough for Central. `keys.openpgp.org` may not list a
+key whose only email is a GitHub noreply address, because it cannot verify it.
 
 For local preparation without credentials or GPG, run
 `mvn -Prelease "-Dgpg.skip" verify`. This builds the library, sources, and

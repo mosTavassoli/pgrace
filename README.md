@@ -2,6 +2,27 @@
 
 pgrace races real Java operations against PostgreSQL and checks whether the committed data breaks your business rules.
 
+## Install
+
+pgrace is not on Maven Central yet. Clone the repository and install it into your local Maven repository. You need Java 21, Maven, and Docker running for the PostgreSQL tests. Replace `REPOSITORY_URL` with the clone URL.
+
+```sh
+git clone REPOSITORY_URL pgrace
+cd pgrace
+mvn install
+```
+
+Add this dependency to your project's `pom.xml`:
+
+```xml
+<dependency>
+    <groupId>io.github.mostavassoli</groupId>
+    <artifactId>pgrace</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <scope>test</scope>
+</dependency>
+```
+
 ## 30-second example
 
 ```java
@@ -31,6 +52,8 @@ report.assertNoViolations();
 The start gate improves the chance of overlap. It cannot guarantee that SQL overlaps or that a bug shows up. A pass means no violation was seen, not that none can happen.
 
 ## Windows measurement
+
+All recorded measurements so far are from Windows. There are no Linux results yet.
 
 The [rerun on December 15, 2026](results/detection-2026-12-15T045555-196-85c0d250-windows.md) used 20 operations per trial and 100 trials per shop. The naive shop had **99/100 violated trials and 0/100 error trials**. The fixed shop had **0/100 violated trials and 0/100 error trials**. Both met their PLAN targets.
 

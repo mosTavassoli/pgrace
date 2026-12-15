@@ -1,0 +1,29 @@
+name: Measure detection
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Measure detection
+        run: mvn -B -ntp -Pmeasure verify
+      - name: Upload Linux measurement
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: linux-detection-results
+          path: results/detection-*-linux.md

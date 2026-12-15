@@ -121,8 +121,7 @@ class DetectionMeasurement {
                     throw abort;
                 }
                 appendSummary(text, report, elapsed(runStart));
-                boolean met = report.errorTrials() == 0
-                        && (fixed ? report.violatedTrials() == 0 : report.violatedTrials() > 50);
+                boolean met = meetsTarget(fixed, report.violatedTrials(), report.errorTrials());
                 text.append("- PLAN target (").append(target).append("): **")
                         .append(met ? "met" : "missed").append("**.\n");
                 if (report.errorTrials() != 0) {
@@ -130,6 +129,10 @@ class DetectionMeasurement {
                 }
             }
         }
+    }
+
+    static boolean meetsTarget(boolean fixed, long violatedTrials, long errorTrials) {
+        return errorTrials == 0 && (fixed ? violatedTrials == 0 : violatedTrials > 50);
     }
 
     private static void appendSummary(StringBuilder text, RaceReport report, String runTime) {

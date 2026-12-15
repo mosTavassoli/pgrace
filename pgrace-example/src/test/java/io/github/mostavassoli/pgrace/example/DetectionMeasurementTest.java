@@ -7,12 +7,26 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class DetectionMeasurementTest {
     @TempDir
     Path directory;
+
+    @ParameterizedTest(name = "{0}: {2} violations, {3} error trials, target met = {4}")
+    @CsvSource({
+            "naive, false, 50, 0, false",
+            "naive, false, 51, 0, true",
+            "naive, false, 99, 1, false",
+            "fixed, true,   0, 0, true",
+            "fixed, true,   0, 1, false"
+    })
+    void scoresMeasurementTarget(String shop, boolean fixed, long violations, long errors, boolean met) {
+        assertEquals(met, DetectionMeasurement.meetsTarget(fixed, violations, errors), shop);
+    }
 
     @Test
     void writesEvidenceBeforeRethrowingAnException() throws IOException {

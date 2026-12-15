@@ -6,7 +6,9 @@ pgrace races real Java operations against PostgreSQL and checks whether the comm
 
 The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run one request at a time and it is correct. Run 20 at once and several can read stock 1, all succeed, and all write 0. You end up with many reservations and stock 0, so a check on stock alone passes. pgrace checks the committed data instead: exactly one success, exactly one reservation, stock 0.
 
-## Install
+## Quickstart (2 minutes)
+
+### Add pgrace to your test dependencies
 
 pgrace is not on Maven Central yet. Clone the repository and install it into your local Maven repository. You need Java 21, Maven, and Docker running for the PostgreSQL tests.
 
@@ -16,7 +18,7 @@ cd pgrace
 mvn install
 ```
 
-Add this dependency to your project's `pom.xml`:
+Maven (`pom.xml`):
 
 ```xml
 <dependency>
@@ -27,7 +29,64 @@ Add this dependency to your project's `pom.xml`:
 </dependency>
 ```
 
-## 30-second example
+Gradle (`build.gradle.kts`):
+
+```kotlin
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation("io.github.mostavassoli:pgrace:0.1.0-SNAPSHOT")
+}
+```
+
+### Race a Spring service
+
+Point your Spring test at a disposable PostgreSQL database. The [full Spring Boot + JPA example](pgrace-spring-example/) includes the schema and Testcontainers setup with `@ServiceConnection`.
+
+```java
+@SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=20")
+class ReservationRaceTest {
+    @Autowired DataSource dataSource;
+    @Autowired ReservationService service;
+
+    @Test
+    void oneItemCanOnlyBeReservedOnce() {
+        PgRace.on(dataSource)
+            .reset("UPDATE item SET stock = 1 WHERE id = 1; DELETE FROM reservation")
+            .race(20, () -> service.reserveAtomic(1))
+            .expectSuccesses(1)
+            .rejectsWith(SoldOutException.class)
+            .invariant("stock is 0", "SELECT stock = 0 FROM item WHERE id = 1")
+            .invariant("exactly one reservation", "SELECT count(*) = 1 FROM reservation")
+            .trials(20)
+            .run()
+            .assertNoViolations();
+    }
+}
+```
+
+Put `@Transactional` on the service, not on the test class or method. A test transaction belongs to the test thread. The race workers do not share it, and uncommitted setup may be invisible to them.
+
+### What a failure looks like
+
+The default build runs the atomic test and skips the naive demo. Run the demo from the repository root to print its report:
+
+```sh
+mvn -pl pgrace-spring-example -am '-Dtest=ReservationRaceTest#demoNaiveReservationRace' '-Dsurefire.failIfNoSpecifiedTests=false' '-Dpgrace.demo=true' test
+```
+
+The demo prints what happened. It does not require the race to show up every time.
+
+Here is the report from one run. In the first failing trial, stock reached zero, but all 20 reservations succeeded.
+
+```text
+VIOLATED in 20 of 20 trials; errors in 0. First failing trial: TrialResult[number=1, status=VIOLATED, counts={SUCCESS=20, REJECTED=0, DB_CONFLICT=0, ERROR=0}, invariants=[InvariantResult[name=stock is 0, status=PASS, detail=], InvariantResult[name=exactly one reservation, status=FAIL, detail=]], expectedSuccesses=1, firstOperationError=null]
+```
+
+## 30-second JDBC example
 
 ```java
 RaceReport report = PgRace.on(dataSource)
@@ -42,7 +101,7 @@ RaceReport report = PgRace.on(dataSource)
 report.assertNoViolations();
 ```
 
-`PgRace` and `RaceReport` are in `io.github.mostavassoli.pgrace`. The library only needs the JDK. `assertNoViolations()` throws `AssertionError`, so it works with any test framework. Run `mvn verify` with Java 21 and Docker to build and test both modules.
+`PgRace` and `RaceReport` are in `io.github.mostavassoli.pgrace`. The library only needs the JDK. `assertNoViolations()` throws `AssertionError`, so it works with any test framework. Run `mvn verify` with Java 21 and Docker to build and test the library and examples.
 
 ## How a trial runs
 

@@ -16,6 +16,7 @@
   <modules>
     <module>pgrace</module>
     <module>pgrace-example</module>
+    <module>pgrace-spring-example</module>
   </modules>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>

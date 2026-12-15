@@ -10,6 +10,7 @@ public final class RaceAbortedError extends AssertionError {
         this.partialReport = partialReport;
     }
 
+    /** {@return the report for the trials that completed before the abort} */
     public RaceReport partialReport() {
         return partialReport;
     }

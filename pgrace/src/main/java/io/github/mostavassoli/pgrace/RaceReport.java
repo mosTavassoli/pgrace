@@ -7,30 +7,71 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/** Evidence from completed race trials. */
 public final class RaceReport {
-    public enum Outcome { SUCCESS, REJECTED, DB_CONFLICT, ERROR }
+    /** The result of one operation. */
+    public enum Outcome {
+        /** The operation returned normally. */
+        SUCCESS,
+        /** The operation threw a declared business rejection. */
+        REJECTED,
+        /** The operation hit a database deadlock or serialization failure. */
+        DB_CONFLICT,
+        /** The operation failed unexpectedly. */
+        ERROR
+    }
 
-    public enum InvariantStatus { PASS, FAIL, ERROR }
+    /** The result of one invariant query. */
+    public enum InvariantStatus {
+        /** The query returned true. */
+        PASS,
+        /** The query returned false. */
+        FAIL,
+        /** The query failed or did not return the required boolean result. */
+        ERROR
+    }
 
-    public enum TrialStatus { OK, VIOLATED, ERROR }
+    /** The overall result of one trial. Errors take precedence over violations. */
+    public enum TrialStatus {
+        /** The trial had no violations or errors. */
+        OK,
+        /** The trial violated a rule without any errors. */
+        VIOLATED,
+        /** An operation or invariant evaluation errored. */
+        ERROR
+    }
 
-    /** Detail is empty unless the invariant could not be evaluated. */
+    /**
+     * The evidence for one invariant.
+     * @param name the invariant label
+     * @param status the result of the query
+     * @param detail an explanation when the invariant could not be evaluated, otherwise empty
+     */
     public record InvariantResult(String name, InvariantStatus status, String detail) {}
 
-    /** Trial numbers start at one. A null expectedSuccesses means no count was specified.
-     *  A null firstOperationFailure means no operation errored. */
+    /**
+     * The evidence for one completed trial.
+     * @param number the trial number, starting at one
+     * @param counts the operation counts by outcome
+     * @param invariants the invariant results in declaration order
+     * @param expectedSuccesses the expected count, or {@code null} if none was specified
+     * @param firstOperationFailure the first unexpected operation failure, or {@code null}
+     */
     public record TrialResult(int number, Map<Outcome, Integer> counts,
                               List<InvariantResult> invariants, Integer expectedSuccesses,
                               Throwable firstOperationFailure) {
+        /** Creates a trial result with copies of its counts and invariant results. */
         public TrialResult {
             counts = Collections.unmodifiableMap(new EnumMap<>(counts));
             invariants = List.copyOf(invariants);
         }
 
+        /** {@return whether the trial violated a rule without any errors} */
         public boolean violated() {
             return status() == TrialStatus.VIOLATED;
         }
 
+        /** {@return the overall status of the trial} */
         public TrialStatus status() {
             if (counts.get(Outcome.ERROR) != 0) {
                 return TrialStatus.ERROR;
@@ -45,7 +86,7 @@ public final class RaceReport {
             return violation ? TrialStatus.VIOLATED : TrialStatus.OK;
         }
 
-        /** The first operation error and its cause chain, or null if no operation errored. */
+        /** {@return the first operation error and its cause chain, or {@code null} if none occurred} */
         public String firstOperationError() {
             return describeOperationError("; caused by ");
         }
@@ -103,22 +144,30 @@ public final class RaceReport {
         this.trials = List.copyOf(trials);
     }
 
+    /** {@return the completed trials, in order} */
     public List<TrialResult> trials() {
         return trials;
     }
 
+    /** {@return how many trials showed a business-rule violation without any errors} */
     public long violatedTrials() {
         return trials.stream().filter(TrialResult::violated).count();
     }
 
+    /** {@return how many trials had an operation or invariant evaluation error} */
     public long errorTrials() {
         return trials.stream().filter(trial -> trial.status() == TrialStatus.ERROR).count();
     }
 
+    /** {@return the first trial with a violation or error, if any} */
     public Optional<TrialResult> firstFailingTrial() {
         return trials.stream().filter(trial -> trial.status() != TrialStatus.OK).findFirst();
     }
 
+    /**
+     * Checks that no completed trial reported a violation or error.
+     * @throws AssertionError if there was a violation or error
+     */
     public void assertNoViolations() {
         if (firstFailingTrial().isPresent()) {
             throw new AssertionError(toString());

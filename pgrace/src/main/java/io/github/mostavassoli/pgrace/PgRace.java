@@ -41,15 +41,31 @@ public final class PgRace {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
     }
 
+    /**
+     * Creates a race for a disposable database.
+     * @param dataSource the data source for reset and invariant queries
+     * @return the race builder
+     */
     public static PgRace on(DataSource dataSource) {
         return new PgRace(dataSource);
     }
 
+    /**
+     * Sets SQL to run and commit before each trial, on a separate connection.
+     * @param sql one or more reset statements
+     * @return this builder
+     */
     public PgRace reset(String sql) {
         resetSql = nonBlank(sql, "reset SQL");
         return this;
     }
 
+    /**
+     * Runs the same operation once per worker in each trial.
+     * @param n number of concurrent workers, at least two
+     * @param op the operation; it must finish its own transaction before returning
+     * @return this builder
+     */
     public PgRace race(int n, ThrowingRunnable op) {
         if (n < 2) {
             throw new IllegalArgumentException("Race needs at least two workers");
@@ -59,6 +75,11 @@ public final class PgRace {
         return this;
     }
 
+    /**
+     * Sets the exact number of successful operations expected per trial.
+     * @param count expected number of operations that return normally
+     * @return this builder
+     */
     public PgRace expectSuccesses(int count) {
         if (count < 0) {
             throw new IllegalArgumentException("Expected successes cannot be negative");
@@ -67,6 +88,11 @@ public final class PgRace {
         return this;
     }
 
+    /**
+     * Replaces the list of expected business rejection types.
+     * @param types types matched against the thrown exception, not its causes
+     * @return this builder
+     */
     @SafeVarargs
     public final PgRace rejectsWith(Class<? extends Throwable>... types) {
         var copy = new ArrayList<Class<? extends Throwable>>();
@@ -77,11 +103,22 @@ public final class PgRace {
         return this;
     }
 
+    /**
+     * Adds a rule to check against committed data after each trial.
+     * @param name label for the rule in the report
+     * @param sql a query returning one row with one non-null SQL boolean
+     * @return this builder
+     */
     public PgRace invariant(String name, String sql) {
         invariants.add(new Invariant(nonBlank(name, "invariant name"), nonBlank(sql, "invariant SQL")));
         return this;
     }
 
+    /**
+     * Sets how many trials to run (one by default).
+     * @param count number of trials, at least one
+     * @return this builder
+     */
     public PgRace trials(int count) {
         if (count < 1) {
             throw new IllegalArgumentException("At least one trial is required");
@@ -90,6 +127,11 @@ public final class PgRace {
         return this;
     }
 
+    /**
+     * Sets the time limit for each trial, including reset and invariant queries.
+     * @param duration a positive time limit (30 seconds by default)
+     * @return this builder
+     */
     public PgRace trialTimeout(Duration duration) {
         Objects.requireNonNull(duration, "duration");
         if (duration.isZero() || duration.isNegative()) {
@@ -99,6 +141,11 @@ public final class PgRace {
         return this;
     }
 
+    /**
+     * Runs the configured trials.
+     * @return the completed trial results
+     * @throws RaceAbortedError if a trial cannot finish
+     */
     public RaceReport run() {
         if (operation == null) {
             throw new IllegalStateException("Configure race(n, operation) before running");

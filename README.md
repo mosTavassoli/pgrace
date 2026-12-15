@@ -4,12 +4,14 @@
 
 pgrace races real Java operations against PostgreSQL and checks whether the committed data breaks your business rules.
 
+The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run one request at a time and it is correct. Run 20 at once and several can read stock 1, all succeed, and all write 0. You end up with many reservations and stock 0, so a check on stock alone passes. pgrace checks the committed data instead: exactly one success, exactly one reservation, stock 0.
+
 ## Install
 
-pgrace is not on Maven Central yet. Clone the repository and install it into your local Maven repository. You need Java 21, Maven, and Docker running for the PostgreSQL tests. Replace `REPOSITORY_URL` with the clone URL.
+pgrace is not on Maven Central yet. Clone the repository and install it into your local Maven repository. You need Java 21, Maven, and Docker running for the PostgreSQL tests.
 
 ```sh
-git clone REPOSITORY_URL pgrace
+git clone https://github.com/mosTavassoli/pgrace.git
 cd pgrace
 mvn install
 ```

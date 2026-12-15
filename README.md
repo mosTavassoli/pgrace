@@ -32,6 +32,8 @@ The start gate improves the chance of overlap. It cannot guarantee that SQL over
 
 ## Windows measurement
 
-On December 15, 2026, each shop ran 20 operations per trial for 100 trials. The naive shop violated a rule in **99/100 trials**, meeting the target of more than 50. The fixed shop had **0/100 violated trials and 0 unexpected errors**, meeting its target.
+The [rerun on December 15, 2026](results/detection-2026-12-15T045555-196-85c0d250-windows.md) used 20 operations per trial and 100 trials per shop. The naive shop had **99/100 violated trials and 0/100 error trials**. The fixed shop had **0/100 violated trials and 0/100 error trials**. Both met their PLAN targets.
 
-See the [full results](results/detection-2026-12-15-windows.md) for outcome counts, timing, and settings. Run `mvn -Pmeasure verify` from the repository root to measure locally. The default `mvn verify` does not run the measurement.
+The [first run](results/detection-2026-12-15-windows.md) reported 99/100 violated trials for the naive shop and 0/100 for the fixed shop. That report is unchanged. The revised harness separates violations from errors and saves completed trials if the run aborts.
+
+Run `mvn -Pmeasure verify` from the repository root to measure locally. Each run writes a new results file. The default `mvn verify` does not run the measurement.

@@ -54,7 +54,13 @@ or without the owner's approval.
    mvn -f pgrace/pom.xml -Prelease clean deploy
    ```
 
-   Do not add `-Dgpg.skip`. Maven signs the POM and all three JARs. The Central plugin generates the
+   Do not add `-Dgpg.skip`. Maven signs the POM and all three JARs.
+
+   On Windows, unlock the key in the same session first, then run the deploy
+   within a few minutes: `"test" | gpg --clearsign` opens the GPG passphrase
+   window, and gpg-agent caches the passphrase. (For 0.1.0, passing the
+   passphrase through `MAVEN_GPG_PASSPHRASE` left gpg waiting at "signing";
+   unlocking the key first worked.) The Central plugin generates the
    checksums, uploads the bundle, and waits for validation. It does not publish.
 3. Open [Deployments](https://central.sonatype.com/publishing/deployments).
    Check that the validated deployment contains only

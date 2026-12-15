@@ -1,6 +1,7 @@
 # pgrace
 
 [![CI](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.mostavassoli/pgrace)](https://central.sonatype.com/artifact/io.github.mostavassoli/pgrace)
 
 pgrace races real Java operations against PostgreSQL and checks whether the committed data breaks your business rules.
 
@@ -10,13 +11,7 @@ The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run o
 
 ### Add pgrace to your test dependencies
 
-pgrace is not on Maven Central yet. Clone the repository and install it into your local Maven repository. You need Java 21, Maven, and Docker running for the PostgreSQL tests.
-
-```sh
-git clone https://github.com/mosTavassoli/pgrace.git
-cd pgrace
-mvn install
-```
+pgrace is on Maven Central. It needs Java 21 and has no runtime dependencies. Your tests need a disposable PostgreSQL database, for example with Testcontainers.
 
 Maven (`pom.xml`):
 
@@ -24,7 +19,7 @@ Maven (`pom.xml`):
 <dependency>
     <groupId>io.github.mostavassoli</groupId>
     <artifactId>pgrace</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -32,13 +27,8 @@ Maven (`pom.xml`):
 Gradle (`build.gradle.kts`):
 
 ```kotlin
-repositories {
-    mavenLocal()
-    mavenCentral()
-}
-
 dependencies {
-    testImplementation("io.github.mostavassoli:pgrace:0.1.0-SNAPSHOT")
+    testImplementation("io.github.mostavassoli:pgrace:0.1.0")
 }
 ```
 

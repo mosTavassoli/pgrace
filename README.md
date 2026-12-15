@@ -29,3 +29,9 @@ report.assertNoViolations();
 - The default is one trial with a 30-second timeout. Set `trialTimeout(Duration)` to change it. A timeout aborts the run with an `AssertionError`. pgrace requests interruption but cannot force operations to stop. It never starts another trial after a timeout; do not reuse that test data until the operations have stopped.
 
 The start gate improves the chance of overlap. It cannot guarantee that SQL overlaps or that a bug shows up. A pass means no violation was seen, not that none can happen.
+
+## Windows measurement
+
+On December 15, 2026, each shop ran 20 operations per trial for 100 trials. The naive shop violated a rule in **99/100 trials**, meeting the target of more than 50. The fixed shop had **0/100 violated trials and 0 unexpected errors**, meeting its target.
+
+See the [full results](results/detection-2026-12-15-windows.md) for outcome counts, timing, and settings. Run `mvn -Pmeasure verify` from the repository root to measure locally. The default `mvn verify` does not run the measurement.

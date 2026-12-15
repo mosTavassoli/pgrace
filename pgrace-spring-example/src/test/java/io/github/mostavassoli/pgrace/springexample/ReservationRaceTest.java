@@ -15,6 +15,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=20",
         "spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED",
@@ -39,7 +41,9 @@ class ReservationRaceTest {
     @Test
     @EnabledIfSystemProperty(named = "pgrace.demo", matches = "true")
     void demoNaiveReservationRace() {
-        System.out.println(race(() -> service.reserveNaive(1)));
+        var report = race(() -> service.reserveNaive(1));
+        System.out.println(report);
+        assertEquals(0, report.errorTrials(), report::toString);
     }
 
     private RaceReport race(ThrowingRunnable reserve) {

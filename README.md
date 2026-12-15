@@ -6,7 +6,7 @@ pgrace races real Java operations against PostgreSQL and checks whether the comm
 
 The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run one request at a time and it is correct. Run 20 at once and several can read stock 1, all succeed, and all write 0. You end up with many reservations and stock 0, so a check on stock alone passes. pgrace checks the committed data instead: exactly one success, exactly one reservation, stock 0.
 
-## Quickstart (2 minutes)
+## Quickstart
 
 ### Add pgrace to your test dependencies
 
@@ -44,7 +44,7 @@ dependencies {
 
 ### Race a Spring service
 
-Point your Spring test at a disposable PostgreSQL database. The [full Spring Boot + JPA example](pgrace-spring-example/) includes the schema and Testcontainers setup with `@ServiceConnection`.
+Point your Spring test at a disposable PostgreSQL database. See [`ReservationRaceTest.java`](pgrace-spring-example/src/test/java/io/github/mostavassoli/pgrace/springexample/ReservationRaceTest.java) for the full Spring Boot + JPA test and its Testcontainers setup with `@ServiceConnection`.
 
 ```java
 @SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=20")
@@ -75,15 +75,24 @@ Put `@Transactional` on the service, not on the test class or method. A test tra
 The default build runs the atomic test and skips the naive demo. Run the demo from the repository root to print its report:
 
 ```sh
-mvn -pl pgrace-spring-example -am '-Dtest=ReservationRaceTest#demoNaiveReservationRace' '-Dsurefire.failIfNoSpecifiedTests=false' '-Dpgrace.demo=true' test
+mvn -pl pgrace-spring-example -am "-Dtest=ReservationRaceTest#demoNaiveReservationRace" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dpgrace.demo=true" test
 ```
 
-The demo prints what happened. It does not require the race to show up every time.
+The demo prints what happened and fails if any trial has an error. It does not require a violation.
 
 Here is the report from one run. In the first failing trial, stock reached zero, but all 20 reservations succeeded.
 
 ```text
-VIOLATED in 20 of 20 trials; errors in 0. First failing trial: TrialResult[number=1, status=VIOLATED, counts={SUCCESS=20, REJECTED=0, DB_CONFLICT=0, ERROR=0}, invariants=[InvariantResult[name=stock is 0, status=PASS, detail=], InvariantResult[name=exactly one reservation, status=FAIL, detail=]], expectedSuccesses=1, firstOperationError=null]
+VIOLATED in 20 of 20 trials. Error trials: 0.
+
+First failing trial: 1
+  Successful: 20 (expected 1)
+  Rejected: 0
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock is 0
+  FAIL  exactly one reservation
 ```
 
 ## 30-second JDBC example

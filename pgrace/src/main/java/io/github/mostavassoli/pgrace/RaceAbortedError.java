@@ -6,7 +6,7 @@ public final class RaceAbortedError extends AssertionError {
 
     RaceAbortedError(String reason, Throwable cause, RaceReport partialReport, int plannedTrials) {
         super(reason + "; run aborted after " + partialReport.trials().size() + " of " + plannedTrials
-                + " trials completed.", cause);
+                + " trials completed.\n\nPartial report:\n" + partialReport, cause);
         this.partialReport = partialReport;
     }
 

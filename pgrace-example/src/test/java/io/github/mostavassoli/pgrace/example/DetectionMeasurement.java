@@ -113,10 +113,11 @@ class DetectionMeasurement {
                     appendSummary(text, partial, elapsed(runStart));
                     text.append("- PLAN target (").append(target).append("): **missed** (run aborted).\n");
                     if (!partial.trials().isEmpty()) {
-                        text.append("\nCompleted trial evidence:\n\n");
+                        text.append("\nCompleted trial evidence:\n\n```text\n");
                         for (var trial : partial.trials()) {
-                            text.append("- ").append(trial).append('\n');
+                            text.append(trial).append("\n\n");
                         }
+                        text.append("```\n");
                     }
                     throw abort;
                 }

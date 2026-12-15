@@ -108,10 +108,14 @@ class PgRaceTest {
         assertEquals(2, first.counts().get(Outcome.REJECTED));
         assertEquals(0, first.counts().get(Outcome.ERROR));
         assertEquals(2, first.expectedSuccesses());
-        var message = assertThrows(AssertionError.class, report::assertNoViolations).getMessage();
-        assertTrue(message.startsWith("VIOLATED in 2 of 3 trials; errors in 0."));
-        assertTrue(message.contains("number=2"));
-        assertTrue(message.contains("REJECTED=2"));
+        assertFailureText(report, """
+                VIOLATED in 2 of 3 trials. Error trials: 0.
+
+                First failing trial: 2
+                  Successful: 0 (expected 2)
+                  Rejected: 2
+                  DB conflicts: 0
+                  Errors: 0""");
     }
 
     @Test
@@ -128,8 +132,36 @@ class PgRaceTest {
         assertEquals(1, report.violatedTrials());
         assertEquals(1, report.errorTrials());
         assertSame(error, report.firstFailingTrial().orElseThrow());
-        assertTrue(assertThrows(AssertionError.class, report::assertNoViolations).getMessage()
-                .startsWith("VIOLATED in 1 of 2 trials; errors in 1."));
+        assertFailureText(report, """
+                VIOLATED in 1 of 2 trials. Error trials: 1.
+
+                First failing trial: 1
+                  Successful: 2 (expected 1)
+                  Rejected: 0
+                  DB conflicts: 0
+                  Errors: 0
+
+                  FAIL  stock is zero
+                  ERROR  reservation count: SQL returned null""");
+    }
+
+    @Test
+    void failureSummaryOmitsExpectationWhenNoneWasSet() {
+        var counts = Map.of(Outcome.SUCCESS, 1, Outcome.DB_CONFLICT, 1, Outcome.ERROR, 0);
+        var invariants = List.of(new InvariantResult("stock is zero", InvariantStatus.PASS, ""),
+                new InvariantResult("one reservation", InvariantStatus.FAIL, ""));
+        var report = new RaceReport(List.of(new TrialResult(1, counts, invariants, null, null)));
+        assertFailureText(report, """
+                VIOLATED in 1 of 1 trials. Error trials: 0.
+
+                First failing trial: 1
+                  Successful: 1
+                  Rejected: 0
+                  DB conflicts: 1
+                  Errors: 0
+
+                  PASS  stock is zero
+                  FAIL  one reservation""");
     }
 
     @Test
@@ -147,7 +179,19 @@ class PgRaceTest {
         assertSame(failure, trial.firstOperationFailure());
         var evidence = trial.firstOperationError();
         assertEquals(failure + "; caused by " + middle + "; caused by " + root + "; caused by [cycle]", evidence);
-        assertTrue(assertThrows(AssertionError.class, report::assertNoViolations).getMessage().contains(evidence));
+        assertFailureText(report, """
+                VIOLATED in 0 of 1 trials. Error trials: 1.
+
+                First failing trial: 1
+                  Successful: 0 (expected 2)
+                  Rejected: 0
+                  DB conflicts: 0
+                  Errors: 2
+
+                  First operation error: java.lang.RuntimeException: wrapped by service
+                    Caused by: java.lang.IllegalStateException: reservation failed
+                    Caused by: java.sql.SQLException: database unavailable
+                    Caused by: [cycle]""");
     }
 
     @Test
@@ -187,12 +231,21 @@ class PgRaceTest {
                             stopped.countDown();
                         }
                     })
-                    .expectSuccesses(2).trials(3).trialTimeout(Duration.ofSeconds(1)).run());
-            assertTrue(failure.getMessage().contains("Trial 2 timed out"));
-            assertTrue(failure.getMessage().contains("1 of 3 trials completed"));
+                    .expectSuccesses(1).trials(3).trialTimeout(Duration.ofSeconds(1)).run());
             var partial = failure.partialReport();
+            assertEquals("""
+                    Trial 2 timed out after PT1S. Work may still be running; run aborted after 1 of 3 trials completed.
+
+                    Partial report:
+                    VIOLATED in 1 of 1 trials. Error trials: 0.
+
+                    First failing trial: 1
+                      Successful: 2 (expected 1)
+                      Rejected: 0
+                      DB conflicts: 0
+                      Errors: 0""", failure.getMessage());
             assertEquals(1, partial.trials().size());
-            assertEquals(TrialStatus.OK, partial.trials().getFirst().status());
+            assertEquals(TrialStatus.VIOLATED, partial.trials().getFirst().status());
             assertEquals(2, partial.trials().getFirst().counts().get(Outcome.SUCCESS));
             assertEquals(0, started.getCount());
             assertEquals(2, stopped.getCount());
@@ -229,6 +282,11 @@ class PgRaceTest {
         assertEquals(InvariantStatus.ERROR, status(1, "text", "true"));
         assertEquals(InvariantStatus.ERROR, status(1, "bit", true));
         assertEquals(InvariantStatus.ERROR, status(2, "bool", true));
+    }
+
+    private static void assertFailureText(RaceReport report, String expected) {
+        assertEquals(expected, report.toString());
+        assertEquals(expected, assertThrows(AssertionError.class, report::assertNoViolations).getMessage());
     }
 
     private static InvariantStatus status(int columns, String type, Object... values) throws SQLException {

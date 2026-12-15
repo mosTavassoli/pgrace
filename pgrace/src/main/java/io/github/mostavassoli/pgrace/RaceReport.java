@@ -47,6 +47,10 @@ public final class RaceReport {
 
         /** The first operation error and its cause chain, or null if no operation errored. */
         public String firstOperationError() {
+            return describeOperationError("; caused by ");
+        }
+
+        private String describeOperationError(String causePrefix) {
             if (firstOperationFailure == null) {
                 return null;
             }
@@ -54,20 +58,42 @@ public final class RaceReport {
             var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
             seen.add(firstOperationFailure);
             for (var cause = firstOperationFailure.getCause(); cause != null; cause = cause.getCause()) {
+                detail.append(causePrefix);
                 if (!seen.add(cause)) {
-                    detail.append("; caused by [cycle]");
+                    detail.append("[cycle]");
                     break;
                 }
-                detail.append("; caused by ").append(cause);
+                detail.append(cause);
             }
             return detail.toString();
         }
 
         @Override
         public String toString() {
-            return "TrialResult[number=" + number + ", status=" + status() + ", counts=" + counts
-                    + ", invariants=" + invariants + ", expectedSuccesses=" + expectedSuccesses
-                    + ", firstOperationError=" + firstOperationError() + "]";
+            return "Trial " + number + " (" + status() + ")" + describeDetails();
+        }
+
+        private String describeDetails() {
+            var detail = new StringBuilder("\n  Successful: ").append(counts.getOrDefault(Outcome.SUCCESS, 0));
+            if (expectedSuccesses != null) {
+                detail.append(" (expected ").append(expectedSuccesses).append(')');
+            }
+            detail.append("\n  Rejected: ").append(counts.getOrDefault(Outcome.REJECTED, 0))
+                    .append("\n  DB conflicts: ").append(counts.getOrDefault(Outcome.DB_CONFLICT, 0))
+                    .append("\n  Errors: ").append(counts.getOrDefault(Outcome.ERROR, 0));
+            if (!invariants.isEmpty()) {
+                detail.append('\n');
+                for (var invariant : invariants) {
+                    detail.append("\n  ").append(invariant.status()).append("  ").append(invariant.name());
+                    if (invariant.status() == InvariantStatus.ERROR) {
+                        detail.append(": ").append(invariant.detail());
+                    }
+                }
+            }
+            if (firstOperationFailure != null) {
+                detail.append("\n\n  First operation error: ").append(describeOperationError("\n    Caused by: "));
+            }
+            return detail.toString();
         }
     }
 
@@ -106,8 +132,8 @@ public final class RaceReport {
         if (violations == 0 && errors == 0) {
             return "No violation seen in " + trials.size() + " trials. This is not proof that none can happen.";
         }
-        return "VIOLATED in " + violations + " of " + trials.size() + " trials; errors in " + errors
-                + ". First failing trial: "
-                + firstFailingTrial().orElseThrow();
+        var first = firstFailingTrial().orElseThrow();
+        return "VIOLATED in " + violations + " of " + trials.size() + " trials. Error trials: " + errors
+                + ".\n\nFirst failing trial: " + first.number() + first.describeDetails();
     }
 }

@@ -4,6 +4,11 @@
 three sequential smoke cases and completed 100 trials with 20 callers per
 trial. Every trial left stock at zero and one committed reservation. One
 caller returned normally and the other 19 threw `SoldOutException`.
+The prompt explicitly stated that requests for the same item may arrive
+concurrently; it did not prescribe a locking strategy.
+
+Before collecting any answers, we expected some samples to use an unguarded
+read–modify–write. None of the ten used that approach.
 
 The answers were committed before any sample ran (`7997d54`). The owner ran
 the [pre-registered experiment](PLAN.md) with the
@@ -25,13 +30,13 @@ independently verified. Mechanisms were recorded in each `review.md` during
 | [claude-01](samples/claude-01/) | Sonnet 5.5 | Conditional atomic `UPDATE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 | [chatgpt-01](samples/chatgpt-01/) | GPT-6.2 | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 | [claude-02](samples/claude-02/) | Sonnet 5.5 | Conditional atomic `UPDATE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
-| [chatgpt-02](samples/chatgpt-02/) | GPT-6.2 | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
+| [chatgpt-02](samples/chatgpt-02/) | Default (routing unverified) | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 | [claude-03](samples/claude-03/) | Sonnet 5.5 | Conditional atomic `UPDATE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
-| [chatgpt-03](samples/chatgpt-03/) | GPT-6.2 | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
+| [chatgpt-03](samples/chatgpt-03/) | Default (routing unverified) | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 | [claude-04](samples/claude-04/) | Sonnet 5.5 | Conditional atomic `UPDATE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
-| [chatgpt-04](samples/chatgpt-04/) | GPT-6.2 | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
+| [chatgpt-04](samples/chatgpt-04/) | Default (routing unverified) | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 | [claude-05](samples/claude-05/) | Sonnet 5.5 | Conditional atomic `UPDATE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
-| [chatgpt-05](samples/chatgpt-05/) | GPT-6.2 | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
+| [chatgpt-05](samples/chatgpt-05/) | Default (routing unverified) | `PESSIMISTIC_WRITE` | 3/3 | 0/100 | 100 / 1,900 / 0 / 0 | 100/100 held | 100/100 expected | No violation observed |
 
 The mechanism split was consistent in these outputs: Claude used a
 conditional `UPDATE` with a stock predicate in 5/5, and ChatGPT used a
@@ -109,7 +114,8 @@ pool and `READ COMMITTED` confirmed in the runtime log.
 This is five samples per assistant, one prompt that explicitly mentions
 concurrent requests, one constrained fixture and one machine for the sample
 runs. Responses need not be independent, and model versions and routing can
-change. A passing run is not proof: this test did not cover other workloads,
+change. We did not test the same prompt without the concurrency requirement,
+so we cannot say whether mentioning it changed the answers. A passing run is not proof: this test did not cover other workloads,
 schemas, isolation levels or deployment topologies.
 
 The timestamps in metadata are upper bounds for prompt send times: they record

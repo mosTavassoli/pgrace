@@ -1,6 +1,6 @@
 # Concurrent Spring Batch launches on PostgreSQL
 
-Private local study, 16 December 2026. [Frozen plan](PLAN.md), commit `24d76554582ccb5cb011a83c152979aadb036b1a`. [Standalone Maven example](../../../case-studies/spring-batch/README.md).
+Single-machine interoperability study, 16 December 2026. [Frozen plan](PLAN.md), commit `24d76554582ccb5cb011a83c152979aadb036b1a`. [Standalone Maven example](../../../case-studies/spring-batch/README.md).
 
 ## Measurement
 
@@ -15,9 +15,11 @@ All **100 of 100 trials** completed as planned (20 launches each). Every trial h
 
 This run observed contention at the database, not the running or completed-instance rejection paths. It does not show how often either rejection occurs under other schedules. No measurement deviations or reruns.
 
+All 1,900 losing calls threw `CannotAcquireLockException`, wrapping PostgreSQL SQLSTATE `40001`. If your application launches the same job concurrently, test how it handles database conflicts as well as Spring Batch's documented rejections. Other configurations and timings may produce different outcomes.
+
 ## Smoke check
 
-The [smoke log](smoke.log) shows initialization with the `schema-postgresql.sql` packaged in `spring-batch-core`, followed by a launch through the proxied `SimpleJobRepository` and a read of committed instance, execution and identifying parameter rows from PostgreSQL. A temporary interceptor ran inside the actual `createJobExecution` transaction: the bound JDBC connection had auto-commit off and `SHOW transaction_isolation` returned `serializable`. The tasklet ran on the caller thread and the launch returned with `COMPLETED` already committed. Two workers using separate connections saw no instance after the committed pgrace reset. The interceptor was removed before measurement.
+The [smoke log](smoke.log) shows initialization with the `schema-postgresql.sql` packaged in `spring-batch-core`, followed by a launch through the proxied `SimpleJobRepository` and a read of committed instance, execution and identifying parameter rows from PostgreSQL. A temporary interceptor ran inside the actual `createJobExecution` transaction: the bound JDBC connection had auto-commit off and `SHOW transaction_isolation` returned `serializable`. The tasklet ran on the caller thread and the launch returned with `COMPLETED` already committed. Two workers independently queried PostgreSQL and saw no instance after the committed pgrace reset. The interceptor was removed before measurement.
 
 The first unmeasured setup attempt ([log](smoke-setup.log)) stopped before creating the database: Testcontainers' compatibility check required marking the official digest-qualified image as compatible with `postgres`. This was fixed before smoke and measurement without changing the image or protocol.
 

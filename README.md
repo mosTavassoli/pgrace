@@ -134,3 +134,9 @@ These are results from one machine per platform. We do not know why one naive tr
 The [first Windows run](results/detection-2026-12-15-windows.md) also reported 99/100 violated trials for the naive shop and 0/100 for the fixed shop. It used the original harness, before violations and errors were counted separately.
 
 Run `mvn -Pmeasure verify` from the repository root to measure locally. Each run writes a new results file. The default `mvn verify` does not run the measurement.
+
+## Case studies
+
+pgrace used on a real library, with the plan committed before the run.
+
+- [Concurrent Spring Batch launches](results/case-studies/spring-batch/RESULTS.md) (Spring Batch 6.1.0, PostgreSQL 17.9, one machine): 20 launches of the same job per trial, 100 trials. Every trial had exactly one winner, one job instance and one completed execution; no duplicate execution was seen. All 1,900 losing launches failed with a PostgreSQL serialization failure (`40001`), not with Spring Batch's documented rejections, so test how your code handles both. [Copyable test](case-studies/spring-batch/README.md).

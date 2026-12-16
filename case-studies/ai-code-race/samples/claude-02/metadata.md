@@ -8,4 +8,4 @@
 - Temporary chat (yes / no / not exposed): no (normal chat, no incognito; memory paused and chat search off instead)
 - Personal or custom instructions (empty / cleared / enabled / not exposed): empty
 - UTC time (ISO 8601): not recorded exactly; sent before 2026-12-16T17:14Z (18:14 local), the time raw.md was saved
-- Provider failure or other notes (if applicable): none
+- Provider failure or other notes (if applicable): none; owner confirmed a new chat for each answer, no regenerate

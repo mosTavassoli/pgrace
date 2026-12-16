@@ -1,0 +1,2 @@
+Compile-only preflight; javac --release 21 -proc:none. No sample classes loaded or executed.
+Not compiled: frozen extraction stopped. No supported Java type at raw line 94

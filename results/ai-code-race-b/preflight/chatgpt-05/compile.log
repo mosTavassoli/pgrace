@@ -1,0 +1,2 @@
+Compile-only preflight; javac --release 21 -proc:none. No sample classes loaded or executed.
+Compile-only: PASS

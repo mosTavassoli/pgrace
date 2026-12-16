@@ -1,3 +1,6 @@
 /PLAN.md -text
 /PROMPT-B.sha256 text eol=lf
 /controls-host/** -text
+/preflight/**/*.java -text
+/vm/*.sh text eol=lf
+/vm/SHA256SUMS text eol=lf

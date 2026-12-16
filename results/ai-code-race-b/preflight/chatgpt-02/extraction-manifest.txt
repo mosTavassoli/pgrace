@@ -1,0 +1,4 @@
+raw.md sha256=fa361236932787a29d5d94d00cc3c69e2d9c09c249fe92c338e8d527c125e785
+raw.md:6 -> src/main/java/race/fixture/ItemRepository.java; removed enclosing Markdown fence; package unchanged
+raw.md:27 -> src/main/java/race/fixture/ReservationService.java; removed enclosing Markdown fence; package unchanged
+Non-runnable: No supported Java type at raw line 94

@@ -12,6 +12,10 @@ into each fresh chat. The individual prompt files are also the fixture's source 
 truth. Do not send the controls or harness. Save each full first response and
 its metadata in its numbered slot; no regenerate button or repair round.
 
+For the [Arm B follow-up](../../results/ai-code-race-b/PLAN.md), use only
+[`prompt-b/PASTE-THIS.txt`](prompt-b/PASTE-THIS.txt) and save responses in
+`samples-b/`. These slots use the same offline and review requirements.
+
 Before running a sample:
 
 1. Read the *whole* raw answer, including any code outside fences. Reject
@@ -52,6 +56,9 @@ manifest and the exact compiled source inputs beside it. Maven output can
 also be captured as `maven.log`; build failures before JUnit require it.
 Existing `raw.log` files are not overwritten. Keep failures and partial
 logs instead of retrying a slot.
+
+`-Dsample=samples-b/claude-01` writes to
+`results/ai-code-race-b/claude-01/`; Arm A and control paths are unchanged.
 
 The sequential smoke check separates normal return, sold-out and missing-item
 behavior. The prompt specifies no particular missing-item exception, so a

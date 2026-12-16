@@ -1,0 +1,3 @@
+/PLAN.md -text
+/PROMPT-B.sha256 text eol=lf
+/controls-host/** -text

@@ -53,16 +53,9 @@ class ReservationRaceTest {
     @Test
     void selectedImplementation() throws Throwable {
         var slot = System.getProperty("sample", "");
-        if (!slot.matches("controls/(unsafe|atomic)|samples/(claude|chatgpt)-0[1-5]")) {
-            throw new IllegalArgumentException("Select one fixed slot with -Dsample=controls/unsafe (or another slot)");
-        }
         Path project = Path.of("").toAbsolutePath();
-        if (slot.startsWith("samples/") && (!Boolean.getBoolean("reviewedOffline")
-                || !"true".equals(System.getenv("TESTCONTAINERS_RYUK_DISABLED"))
-                || !Files.isRegularFile(project.resolve(slot).resolve("review.md")))) {
-            throw new IllegalStateException("Samples require review.md, -DreviewedOffline=true and Ryuk disabled in an offline VM");
-        }
-        Path evidence = project.resolve("../../results/ai-code-race").resolve(slot).normalize();
+        Path evidence = evidenceDirectory(project, slot, Boolean.getBoolean("reviewedOffline"),
+                System.getenv("TESTCONTAINERS_RYUK_DISABLED"));
         Path work = Files.createTempDirectory(project.resolve("target"), "study-");
         Files.createDirectories(evidence);
         try (var log = new PrintWriter(Files.newBufferedWriter(evidence.resolve("raw.log"), CREATE_NEW, WRITE), true)) {
@@ -79,6 +72,21 @@ class ReservationRaceTest {
                 throw failure;
             }
         }
+    }
+
+    static Path evidenceDirectory(Path project, String slot, boolean reviewedOffline, String ryukDisabled) {
+        if (!slot.matches("controls/(unsafe|atomic)|samples(?:-b)?/(claude|chatgpt)-0[1-5]")) {
+            throw new IllegalArgumentException("Select one fixed slot with -Dsample=controls/unsafe (or another slot)");
+        }
+        if (!slot.startsWith("controls/") && (!reviewedOffline || !"true".equals(ryukDisabled)
+                || !Files.isRegularFile(project.resolve(slot).resolve("review.md")))) {
+            throw new IllegalStateException("Samples require review.md, -DreviewedOffline=true and Ryuk disabled in an offline VM");
+        }
+        Path results = project.resolve("../../results").normalize();
+        if (slot.startsWith("samples-b/")) {
+            return results.resolve("ai-code-race-b").resolve(slot.substring("samples-b/".length()));
+        }
+        return results.resolve("ai-code-race").resolve(slot);
     }
 
     private static Path compile(Path project, Path work, List<Path> sources, PrintWriter log) throws Exception {

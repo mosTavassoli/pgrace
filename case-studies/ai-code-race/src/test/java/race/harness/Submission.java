@@ -1,0 +1,121 @@
+package race.harness;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+
+final class Submission {
+    private static final String PACKAGE = "race.fixture";
+    private static final Path JAVA = Path.of("src/main/java/race/fixture");
+    private static final Set<String> EDITABLE =
+            Set.of("ReservationService", "ItemRepository", "ReservationRepository");
+    private static final Pattern TYPE = Pattern.compile(
+            "(?m)^\\h*(?:public\\h+)?(?:final\\h+)?(?:class|interface)\\h+(\\w+)\\b");
+    private static final Pattern PACKAGE_LINE = Pattern.compile(
+            "(?m)^\\h*package\\h+([\\w.]+)\\h*;\\h*$");
+    private static final Pattern FENCE = Pattern.compile(
+            "(?m)^(`{3,})(?:java)?\\h*\\R([\\s\\S]*?)^\\1\\h*(?:\\R|\\z)");
+
+    static List<Path> stage(Path project, String slot, Path work, Path evidence) throws IOException {
+        var source = work.resolve(JAVA);
+        Files.createDirectories(source);
+        try (var files = Files.list(project.resolve("prompt").resolve(JAVA))) {
+            for (var file : files.toList()) Files.copy(file, source.resolve(file.getFileName()));
+        }
+
+        var manifest = new ArrayList<String>();
+        if (slot.startsWith("controls/")) {
+            try (var files = Files.list(project.resolve(slot))) {
+                for (var file : files.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                    Files.copy(file, source.resolve(file.getFileName()), REPLACE_EXISTING);
+                    manifest.add(file.getFileName() + ": hand-written control, sha256=" + digest(file));
+                }
+            }
+        } else {
+            var raw = project.resolve(slot).resolve("raw.md");
+            Files.copy(raw, evidence.resolve("raw.md"));
+            for (String file : List.of("metadata.md", "review.md")) {
+                Files.copy(project.resolve(slot).resolve(file), evidence.resolve(file));
+            }
+            manifest.add("raw.md sha256=" + digest(raw));
+            try {
+                extract(Files.readString(raw), source, manifest);
+            } catch (IllegalArgumentException rejected) {
+                manifest.add("Non-runnable: " + rejected.getMessage());
+                Files.write(evidence.resolve("extraction-manifest.txt"), manifest);
+                throw rejected;
+            }
+        }
+        Files.write(evidence.resolve("extraction-manifest.txt"), manifest);
+        var recorded = evidence.resolve("sources");
+        Files.createDirectory(recorded);
+        try (var files = Files.list(source)) {
+            List<Path> java = files.sorted().toList();
+            for (var file : java) Files.copy(file, recorded.resolve(file.getFileName()));
+            return java;
+        }
+    }
+
+    private static void extract(String answer, Path source, List<String> manifest) throws IOException {
+        var blocks = FENCE.matcher(answer);
+        Map<String, String> files = new LinkedHashMap<>();
+        while (blocks.find()) {
+            collect(blocks.group(2), line(answer, blocks.start(2)), true, files, manifest);
+        }
+        // Reject unrecognized or unclosed fences rather than silently dropping a proposed file.
+        if (FENCE.matcher(answer).replaceAll("").lines()
+                .anyMatch(s -> s.stripLeading().startsWith("```") || s.stripLeading().startsWith("~~~"))) {
+            throw new IllegalArgumentException("Unrecognized or unclosed code fence");
+        }
+        if (files.isEmpty()) collect(answer, 1, false, files, manifest);
+        if (!files.containsKey("ReservationService")) {
+            throw new IllegalArgumentException("Missing ReservationService");
+        }
+        for (var entry : files.entrySet()) Files.writeString(source.resolve(entry.getKey() + ".java"), entry.getValue());
+    }
+
+    private static void collect(String code, long line, boolean fenced, Map<String, String> files,
+                                List<String> manifest) {
+        var type = TYPE.matcher(code);
+        if (!type.find()) throw new IllegalArgumentException("No supported Java type at raw line " + line);
+        var name = type.group(1);
+        if (!EDITABLE.contains(name) || files.containsKey(name)) {
+            throw new IllegalArgumentException("Out-of-scope or repeated type " + name + " at raw line " + line);
+        }
+        var declaration = PACKAGE_LINE.matcher(code);
+        String change = "package unchanged";
+        if (!declaration.find()) {
+            code = "package " + PACKAGE + ";" + System.lineSeparator() + code;
+            change = "inserted package line";
+        } else if (!PACKAGE.equals(declaration.group(1))) {
+            change = "replaced package name " + declaration.group(1) + " with " + PACKAGE;
+            code = code.substring(0, declaration.start(1)) + PACKAGE + code.substring(declaration.end(1));
+        }
+        files.put(name, code);
+        manifest.add("raw.md:" + line + " -> " + JAVA.resolve(name + ".java")
+                + (fenced ? "; removed enclosing Markdown fence; " : "; no fence; ") + change);
+    }
+
+    private static long line(String text, int offset) {
+        return text.substring(0, offset).chars().filter(c -> c == '\n').count() + 1;
+    }
+
+    private static String digest(Path path) throws IOException {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+}

@@ -1,0 +1,108 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------< io.github.mostavassoli:pgrace-ai-code-race >-------------
+[INFO] Building pgrace-ai-code-race 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pgrace-ai-code-race ---
+[INFO] skip non existing resourceDirectory /home/mos/pgrace-b/case-studies/ai-code-race/src/main/resources
+[INFO] skip non existing resourceDirectory /home/mos/pgrace-b/case-studies/ai-code-race/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ pgrace-ai-code-race ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ pgrace-ai-code-race ---
+[INFO] skip non existing resourceDirectory /home/mos/pgrace-b/case-studies/ai-code-race/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ pgrace-ai-code-race ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ pgrace-ai-code-race ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running race.harness.SampleSlotTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.149 s -- in race.harness.SampleSlotTest
+[INFO] Running race.harness.SecondaryPreflightTest
+[WARNING] Tests run: 1, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 0 s -- in race.harness.SecondaryPreflightTest
+[INFO] Running race.harness.ReservationRaceTest
+20:16:38.874 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+20:16:38.879 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+20:16:38.887 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+20:16:39.085 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+20:16:39.607 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+20:16:39.609 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+20:16:39.627 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 22.04 LTS
+  Total Memory: 3959 MB
+20:16:39.630 [main] WARN org.testcontainers.utility.ResourceReaper -- 
+********************************************************************************
+Ryuk has been disabled. This can cause unexpected behavior in your environment.
+********************************************************************************
+20:16:39.632 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+20:16:39.633 [main] INFO org.testcontainers.DockerClientFactory -- ✔︎ Docker server version should be at least 1.6.0
+20:16:39.838 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Creating container for image: postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641
+20:16:39.843 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641, configFile: /home/mos/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /home/mos/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+20:16:40.153 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 is starting: 723d6c7aa49b6faf3bac6d8bf670c2dac11192575bf5a67e20f5a8c437088a59
+20:16:41.639 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 started in PT1.800975847S
+20:16:41.640 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container is started (JDBC URL: jdbc:postgresql://localhost:32776/test?loggerLevel=OFF)
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v4.0.10)
+
+2026-12-16T20:16:42.032+01:00  INFO 29785 --- [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 21.0.13 with PID 29785 (started by mos in /home/mos/pgrace-b/case-studies/ai-code-race)
+2026-12-16T20:16:42.033+01:00  INFO 29785 --- [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T20:16:42.282+01:00  INFO 29785 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T20:16:42.321+01:00  INFO 29785 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 32 ms. Found 2 JPA repository interfaces.
+2026-12-16T20:16:42.681+01:00  INFO 29785 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T20:16:42.822+01:00  INFO 29785 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@31b650e9
+2026-12-16T20:16:42.824+01:00  INFO 29785 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T20:16:42.918+01:00  INFO 29785 --- [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T20:16:42.963+01:00  INFO 29785 --- [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.2.25.Final
+2026-12-16T20:16:43.365+01:00  INFO 29785 --- [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T20:16:43.460+01:00  INFO 29785 --- [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:32776/test?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 17.9
+	Default catalog/schema: test/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T20:16:44.373+01:00  INFO 29785 --- [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T20:16:44.414+01:00  INFO 29785 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T20:16:44.515+01:00  INFO 29785 --- [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T20:16:45.351+01:00  INFO 29785 --- [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 3.627 seconds (process running for 9.04)
+2026-12-16T20:16:49.591+01:00  INFO 29785 --- [           main] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T20:16:49.593+01:00  INFO 29785 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T20:16:49.613+01:00  INFO 29785 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.55 s -- in race.harness.ReservationRaceTest
+[INFO] Running race.harness.MissingItemFailureTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in race.harness.MissingItemFailureTest
+[INFO] Running race.harness.SubmissionTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in race.harness.SubmissionTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 1
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  15.790 s
+[INFO] Finished at: 2026-12-16T20:16:50+01:00
+[INFO] ------------------------------------------------------------------------

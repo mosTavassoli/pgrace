@@ -6,3 +6,10 @@
 /preflight-secondary/**/*-manifest.txt -text
 /vm/*.sh text eol=lf
 /vm/SHA256SUMS text eol=lf
+# Keep the imported VM and host-server evidence byte-identical.
+/claude-*/** -text
+/chatgpt-*/** -text
+/controls-vm/** -text
+/vm-isolation.log -text
+/vm/host-fileserver-access.log -text
+/SHA256SUMS text eol=lf

@@ -1,0 +1,1673 @@
+slot=controls/unsafe utc=2026-12-16T19:07:50.063469875Z java=21.0.13+9-LTS os=Linux/amd64 cpus=4
+container=1c9aa04e6e1870a37fa223c0b7867803881af1978e2b58b2781ba23ba2e5bdfa image=postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 imageId=sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 port=32768
+postgres=17.9 (Debian 17.9-1.pgdg12+1) defaultIsolation=read committed service=race.fixture.ReservationService$$SpringCGLIB$$0 pool=24
+smoke stock=1: PASS State[stock=0, items=1, reservations=1, forItem=1] call=normal return
+smoke stock=0: PASS State[stock=0, items=1, reservations=0, forItem=0] call=race.fixture.SoldOutException: Sold out: 1
+smoke missing: PASS State[stock=null, items=0, reservations=0, forItem=0] call=java.util.NoSuchElementException
+Trial 1
+Trial 1 (VIOLATED)
+  Successful: 2 (expected 1)
+  Rejected: 18
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=2, forItem=2]
+Trial 2
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 3
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 4
+Trial 1 (VIOLATED)
+  Successful: 6 (expected 1)
+  Rejected: 14
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=6, forItem=6]
+Trial 5
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 6
+Trial 1 (VIOLATED)
+  Successful: 5 (expected 1)
+  Rejected: 15
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=5, forItem=5]
+Trial 7
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 8
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 9
+Trial 1 (VIOLATED)
+  Successful: 5 (expected 1)
+  Rejected: 15
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=5, forItem=5]
+Trial 10
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 11
+Trial 1 (VIOLATED)
+  Successful: 11 (expected 1)
+  Rejected: 9
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=11, forItem=11]
+Trial 12
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 13
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 14
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 15
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 16
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 17
+Trial 1 (VIOLATED)
+  Successful: 5 (expected 1)
+  Rejected: 15
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=5, forItem=5]
+Trial 18
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 19
+Trial 1 (VIOLATED)
+  Successful: 10 (expected 1)
+  Rejected: 10
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=10, forItem=10]
+Trial 20
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 21
+Trial 1 (VIOLATED)
+  Successful: 3 (expected 1)
+  Rejected: 17
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=3, forItem=3]
+Trial 22
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 23
+Trial 1 (VIOLATED)
+  Successful: 20 (expected 1)
+  Rejected: 0
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+Committed State[stock=0, items=1, reservations=20, forItem=20]
+Trial 24
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 25
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 26
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 27
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 28
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 29
+Trial 1 (VIOLATED)
+  Successful: 19 (expected 1)
+  Rejected: 1
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=19, forItem=19]
+Trial 30
+Trial 1 (VIOLATED)
+  Successful: 11 (expected 1)
+  Rejected: 9
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=11, forItem=11]
+Trial 31
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 32
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 33
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 34
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 35
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 36
+Trial 1 (VIOLATED)
+  Successful: 6 (expected 1)
+  Rejected: 14
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=6, forItem=6]
+Trial 37
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 38
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 39
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 40
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 41
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 42
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 43
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 44
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 45
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 46
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 47
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 48
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 49
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 50
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 51
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 52
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 53
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 54
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 55
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 56
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 57
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 58
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 59
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 60
+Trial 1 (VIOLATED)
+  Successful: 5 (expected 1)
+  Rejected: 15
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=5, forItem=5]
+Trial 61
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 62
+Trial 1 (VIOLATED)
+  Successful: 11 (expected 1)
+  Rejected: 9
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=11, forItem=11]
+Trial 63
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 64
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 65
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 66
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 67
+Trial 1 (VIOLATED)
+  Successful: 10 (expected 1)
+  Rejected: 10
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=10, forItem=10]
+Trial 68
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 69
+Trial 1 (VIOLATED)
+  Successful: 20 (expected 1)
+  Rejected: 0
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+Committed State[stock=0, items=1, reservations=20, forItem=20]
+Trial 70
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 71
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 72
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 73
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 74
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 75
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 76
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 77
+Trial 1 (VIOLATED)
+  Successful: 11 (expected 1)
+  Rejected: 9
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=11, forItem=11]
+Trial 78
+Trial 1 (VIOLATED)
+  Successful: 7 (expected 1)
+  Rejected: 13
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=7, forItem=7]
+Trial 79
+Trial 1 (VIOLATED)
+  Successful: 19 (expected 1)
+  Rejected: 1
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=19, forItem=19]
+Trial 80
+Trial 1 (VIOLATED)
+  Successful: 17 (expected 1)
+  Rejected: 3
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=17, forItem=17]
+Trial 81
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 82
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 83
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 84
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 85
+Trial 1 (VIOLATED)
+  Successful: 15 (expected 1)
+  Rejected: 5
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=15, forItem=15]
+Trial 86
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 87
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 88
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 89
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 90
+Trial 1 (VIOLATED)
+  Successful: 8 (expected 1)
+  Rejected: 12
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=8, forItem=8]
+Trial 91
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 92
+Trial 1 (VIOLATED)
+  Successful: 16 (expected 1)
+  Rejected: 4
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=16, forItem=16]
+Trial 93
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Trial 94
+Trial 1 (VIOLATED)
+  Successful: 18 (expected 1)
+  Rejected: 2
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=18, forItem=18]
+Trial 95
+Trial 1 (VIOLATED)
+  Successful: 12 (expected 1)
+  Rejected: 8
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=12, forItem=12]
+Trial 96
+Trial 1 (VIOLATED)
+  Successful: 7 (expected 1)
+  Rejected: 13
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=7, forItem=7]
+Trial 97
+Trial 1 (VIOLATED)
+  Successful: 10 (expected 1)
+  Rejected: 10
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=10, forItem=10]
+Trial 98
+Trial 1 (VIOLATED)
+  Successful: 9 (expected 1)
+  Rejected: 11
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=9, forItem=9]
+Trial 99
+Trial 1 (VIOLATED)
+  Successful: 13 (expected 1)
+  Rejected: 7
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=13, forItem=13]
+Trial 100
+Trial 1 (VIOLATED)
+  Successful: 14 (expected 1)
+  Rejected: 6
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  FAIL  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=14, forItem=14]
+Summary completed=100/100 {SUCCESS=1335, REJECTED=665, DB_CONFLICT=0, ERROR=0} pgraceViolated=100 dbMismatch=100 oversold=100 multiReturn=100 apiMismatch=100 trialErrors=0 SQLSTATE_40001=0 SQLSTATE_40P01=0 smokePassed=true aborted=false
+Classification: unsafe evidence (see separate database and API counts)

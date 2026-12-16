@@ -1,0 +1,19 @@
+utc=2026-12-16T19:14:53Z
+--- default route (must be empty):
+none
+--- outbound test (must fail):
+curl: (6) Could not resolve host: repo.maven.apache.org
+blocked
+--- interfaces:
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             DOWN           
+docker0          DOWN           172.17.0.1/16 fe80::786d:40ff:feea:550f/64 
+--- env:
+Linux mos-Virtual-Machine 5.15.0-27-generic #28-Ubuntu SMP Thu Apr 14 04:55:28 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
+Description:	Ubuntu 22.04 LTS
+openjdk version "21.0.13" 2026-10-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.13+9 (build 21.0.13+9-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.13+9 (build 21.0.13+9-LTS, mixed mode, sharing)
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+docker 
+docker 29.10.2

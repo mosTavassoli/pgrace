@@ -125,3 +125,10 @@ fresh chats and no regeneration for slots 02–05 for both assistants.
 The owner collected the answers and ran the VM and isolation steps. AI coding
 assistance was used for the fixture, preflight review, scripts, evidence
 checks and write-up.
+
+## Follow-up: Arm B
+
+[Arm B](../ai-code-race-b/RESULTS.md) removed the explicit concurrency
+sentence. The same two mechanisms appeared in these samples, and no
+violation was observed in either arm. Arm B reports its eight primary
+extractions and two secondary extractions separately.

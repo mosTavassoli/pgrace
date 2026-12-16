@@ -1,0 +1,2 @@
+ItemRepository.java: hand-written control, sha256=84de774eb8ca78042a479b85f2857ee9e3e6279e1402ac5b08bbfe5d67fc3455
+ReservationService.java: hand-written control, sha256=2fcb36a6c3905484fe53c3c9ec9f35950244f76cbbbb6a7732d547f0866160b0

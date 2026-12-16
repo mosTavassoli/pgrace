@@ -1,0 +1,5 @@
+AI-assisted static review, before compilation or execution. In scope: only the service and item repository; no external I/O, process, reflection, background work or secret access found.
+
+Conditional atomic update, guarded by `stock > 0` (`raw.md` lines 20–22). The public Spring `@Transactional` method branches on row count and inserts the reservation in the same transaction (47–64); missing item throws `NoSuchElementException`.
+
+Offline execution isolation not verified; this review is not approval to run.

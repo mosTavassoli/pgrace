@@ -1,0 +1,11 @@
+Serving F:\tmp-ai-race-vm\serve and subdirectories on 172.21.0.1 port 8000
+URL http://172.21.0.1:8000/
+172.21.0.1 - - [16/Dec/2026:18:46:59 +0100] "GET /vm-setup.sh HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:18:58:30 +0100] "GET /vm-setup.sh HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:18:59:35 +0100] "GET /stage1-fixture.tar.gz HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:18:59:35 +0100] "GET /race-run.sh HTTP/1.1" 200 -
+172.21.0.1 - - [16/Dec/2026:18:59:53 +0100] "GET /race-run.sh HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:19:00:04 +0100] "GET /vm-setup.sh HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:19:00:15 +0100] "GET /stage1-fixture.tar.gz HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:19:00:15 +0100] "GET /race-run.sh HTTP/1.1" 200 -
+172.21.4.10 - - [16/Dec/2026:19:01:15 +0100] "GET /stage2-samples.tar.gz HTTP/1.1" 200 -

@@ -1,0 +1,6 @@
+# Imported evidence must survive Git checkout without line-ending conversion.
+/samples/** -text
+/controls-vm/** -text
+/vm/** -text
+/vm-isolation.log -text
+/SHA256SUMS text eol=lf

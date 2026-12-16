@@ -1,0 +1,2908 @@
+slot=samples/chatgpt-05 utc=2026-12-16T18:10:12.017395939Z java=21.0.13+9-LTS os=Linux/amd64 cpus=4
+container=4036da44215b947ec799b2c9a09252d1ae3774571f72fbf08e2adfc646b47ad6 image=postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 imageId=sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 port=32779
+postgres=17.9 (Debian 17.9-1.pgdg12+1) defaultIsolation=read committed service=race.fixture.ReservationService$$SpringCGLIB$$0 pool=24
+smoke stock=1: PASS State[stock=0, items=1, reservations=1, forItem=1] call=normal return
+smoke stock=0: PASS State[stock=0, items=1, reservations=0, forItem=0] call=race.fixture.SoldOutException: Sold out: 1
+smoke missing: PASS State[stock=null, items=0, reservations=0, forItem=0] call=jakarta.persistence.EntityNotFoundException: Item not found: 1
+Trial 1
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 2
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 3
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 4
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 5
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 6
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 7
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 8
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 9
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 10
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 11
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 12
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 13
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 14
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 15
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 16
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 17
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 18
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 19
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 20
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 21
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 22
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 23
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 24
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 25
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 26
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 27
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 28
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 29
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 30
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 31
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 32
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 33
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 34
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 35
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 36
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 37
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 38
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 39
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 40
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 41
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 42
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 43
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 44
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 45
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 46
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 47
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 48
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 49
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 50
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 51
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 52
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 53
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 54
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 55
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 56
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 57
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 58
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 59
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 60
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 61
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 62
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 63
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 64
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 65
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 66
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 67
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 68
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 69
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 70
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 71
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 72
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 73
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 74
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 75
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 76
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 77
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 78
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 79
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 80
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 81
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 82
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 83
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 84
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 85
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 86
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 87
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 88
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 89
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 90
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 91
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 92
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 93
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 94
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 95
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 96
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 97
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 98
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 99
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Trial 100
+Trial 1 (OK)
+  Successful: 1 (expected 1)
+  Rejected: 19
+  DB conflicts: 0
+  Errors: 0
+
+  PASS  stock = 0
+  PASS  exactly one reservation
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+race.fixture.SoldOutException
+Committed State[stock=0, items=1, reservations=1, forItem=1]
+Summary completed=100/100 {SUCCESS=100, REJECTED=1900, DB_CONFLICT=0, ERROR=0} pgraceViolated=0 dbMismatch=0 oversold=0 multiReturn=0 apiMismatch=0 trialErrors=0 SQLSTATE_40001=0 SQLSTATE_40P01=0 smokePassed=true aborted=false
+Classification: no violation observed

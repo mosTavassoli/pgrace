@@ -1,0 +1,219 @@
+﻿[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] pgrace                                                             [jar]
+[INFO] pgrace-parent                                                      [pom]
+[INFO] pgrace-example                                                     [jar]
+[INFO] pgrace-spring-example                                              [jar]
+[INFO] 
+[INFO] -------------------< io.github.mostavassoli:pgrace >--------------------
+[INFO] Building pgrace 0.1.1-SNAPSHOT                                     [1/4]
+[INFO]   from pgrace\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pgrace ---
+[INFO] Copying 1 resource from .. to target\classes\META-INF
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ pgrace ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ pgrace ---
+[INFO] skip non existing resourceDirectory F:\pgrace\pgrace\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ pgrace ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.5.4:test (default-test) @ pgrace ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running io.github.mostavassoli.pgrace.PgRaceTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.997 s -- in io.github.mostavassoli.pgrace.PgRaceTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ pgrace ---
+[INFO] 
+[INFO] ----------------< io.github.mostavassoli:pgrace-parent >----------------
+[INFO] Building pgrace-parent 0.1.1-SNAPSHOT                              [2/4]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] ---------------< io.github.mostavassoli:pgrace-example >----------------
+[INFO] Building pgrace-example 0.1.1-SNAPSHOT                             [3/4]
+[INFO]   from pgrace-example\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pgrace-example ---
+[INFO] skip non existing resourceDirectory F:\pgrace\pgrace-example\src\main\resources
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ pgrace-example ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ pgrace-example ---
+[INFO] skip non existing resourceDirectory F:\pgrace\pgrace-example\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ pgrace-example ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 4 source files with javac [debug release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.4:test (default-test) @ pgrace-example ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running io.github.mostavassoli.pgrace.example.DetectionMeasurementTest
+Detection results: C:\Users\MOSTAFA\AppData\Local\Temp\junit-11746758767800064332\interrupted-result.md
+Detection results: C:\Users\MOSTAFA\AppData\Local\Temp\junit-14278624884578925612\new-result.md
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.824 s -- in io.github.mostavassoli.pgrace.example.DetectionMeasurementTest
+[INFO] Running io.github.mostavassoli.pgrace.example.ShopTest
+mvn : SLF4J(W): No SLF4J providers were found.
+At line:2 char:1
++ mvn -B --no-transfer-progress '-Dstyle.color=never' verify 2>&1 | Out ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (SLF4J(W): No SLF4J providers were found.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.73 s -- in io.github.mostavassoli.pgrace.example.ShopTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ pgrace-example ---
+[INFO] 
+[INFO] ------------< io.github.mostavassoli:pgrace-spring-example >------------
+[INFO] Building pgrace-spring-example 0.1.1-SNAPSHOT                      [4/4]
+[INFO]   from pgrace-spring-example\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pgrace-spring-example ---
+[INFO] skip non existing resourceDirectory F:\pgrace\pgrace-spring-example\src\main\resources
+[INFO] skip non existing resourceDirectory F:\pgrace\pgrace-spring-example\src\main\resources
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ pgrace-spring-example ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 7 source files with javac [debug parameters release 21] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ pgrace-spring-example ---
+[INFO] Copying 1 resource from src\test\resources to target\test-classes
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ pgrace-spring-example ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ pgrace-spring-example ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running io.github.mostavassoli.pgrace.springexample.ReservationRaceTest
+04:57:10.422 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [io.github.mostavassoli.pgrace.springexample.ReservationRaceTest]: ReservationRaceTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+04:57:10.649 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+04:57:10.659 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+04:57:11.047 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+04:57:11.503 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.NpipeSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+04:57:12.378 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Npipe socket (npipe:////./pipe/docker_engine)
+04:57:12.380 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+04:57:12.417 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+  Server Version: 29.5.2
+  API Version: 1.54
+  Operating System: Docker Desktop
+  Total Memory: 5864 MB
+  Labels: 
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+04:57:13.247 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
+04:57:13.409 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Credential helper/store (docker-credential-desktop) does not have credentials for https://index.docker.io/v1/
+04:57:13.764 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 is starting: 0932e96c537642e9871dc89c71ae81a1a123656d0e808fab25755170d29cfeba
+04:57:14.946 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 started in PT1.6990799S
+04:57:14.959 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+04:57:14.960 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+04:57:14.961 [main] INFO org.testcontainers.DockerClientFactory -- ?? Docker server version should be at least 1.6.0
+04:57:15.138 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration io.github.mostavassoli.pgrace.springexample.ShopApplication for test class io.github.mostavassoli.pgrace.springexample.ReservationRaceTest
+04:57:15.284 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [io.github.mostavassoli.pgrace.springexample.ReservationRaceTest]: ReservationRaceTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+04:57:15.292 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration io.github.mostavassoli.pgrace.springexample.ShopApplication for test class io.github.mostavassoli.pgrace.springexample.ReservationRaceTest
+04:57:15.338 [main] INFO tc.postgres:17.9-alpine -- Creating container for image: postgres:17.9-alpine
+04:57:15.580 [main] INFO tc.postgres:17.9-alpine -- Container postgres:17.9-alpine is starting: 2283637a4d216457d4ea0c58c27e65ed29801c66530e267afc45c8087976f968
+04:57:19.649 [main] INFO tc.postgres:17.9-alpine -- Container postgres:17.9-alpine started in PT4.3107974S
+04:57:19.652 [main] INFO tc.postgres:17.9-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:59013/test?loggerLevel=OFF)
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v4.0.10)
+
+2026-12-16T04:57:20.251+01:00  INFO 13704 --- [           main] i.g.m.p.s.ReservationRaceTest            : Starting ReservationRaceTest using Java 21.0.13 with PID 13704 (started by MOSTAFA in F:\pgrace\pgrace-spring-example)
+2026-12-16T04:57:20.255+01:00  INFO 13704 --- [           main] i.g.m.p.s.ReservationRaceTest            : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T04:57:22.043+01:00  INFO 13704 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T04:57:22.172+01:00  INFO 13704 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 108 ms. Found 2 JPA repository interfaces.
+2026-12-16T04:57:22.868+01:00  INFO 13704 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T04:57:23.366+01:00  INFO 13704 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3a70575
+2026-12-16T04:57:23.370+01:00  INFO 13704 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T04:57:23.722+01:00  INFO 13704 --- [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T04:57:23.902+01:00  INFO 13704 --- [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.2.25.Final
+2026-12-16T04:57:25.666+01:00  INFO 13704 --- [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T04:57:25.974+01:00  INFO 13704 --- [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:59013/test?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 17.9
+	Default catalog/schema: test/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T04:57:28.282+01:00  INFO 13704 --- [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T04:57:28.427+01:00  INFO 13704 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T04:57:28.636+01:00  INFO 13704 --- [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T04:57:31.249+01:00  INFO 13704 --- [           main] i.g.m.p.s.ReservationRaceTest            : Started ReservationRaceTest in 11.513 seconds (process running for 22.263)
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of 
+the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: 
+https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has 
+been appended
+WARNING: A Java agent has been loaded dynamically 
+(C:\Users\MOSTAFA\.m2\repository\net\bytebuddy\byte-buddy-agent\1.17.8\byte-buddy-agent-1.17.8.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+[WARNING] Tests run: 2, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 27.92 s -- in io.github.mostavassoli.pgrace.springexample.ReservationRaceTest
+2026-12-16T04:57:38.113+01:00  INFO 13704 --- [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T04:57:38.128+01:00  INFO 13704 --- [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 1
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.2:jar (default-jar) @ pgrace-spring-example ---
+[INFO] Building jar: F:\pgrace\pgrace-spring-example\target\pgrace-spring-example-0.1.1-SNAPSHOT.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for pgrace-parent 0.1.1-SNAPSHOT:
+[INFO] 
+[INFO] pgrace ............................................. SUCCESS [  9.411 s]
+[INFO] pgrace-parent ...................................... SUCCESS [  0.001 s]
+[INFO] pgrace-example ..................................... SUCCESS [ 28.359 s]
+[INFO] pgrace-spring-example .............................. SUCCESS [ 37.608 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:18 min
+[INFO] Finished at: 2026-12-16T04:57:39+01:00
+[INFO] ------------------------------------------------------------------------

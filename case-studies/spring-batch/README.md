@@ -1,0 +1,14 @@
+# Concurrent Spring Batch launches on PostgreSQL
+
+This standalone Maven project uses the released pgrace `0.1.0` from Maven Central, not the pgrace reactor. It needs Java 21 and Docker. From the repository root:
+
+```text
+mvn -f case-studies/spring-batch/pom.xml test
+mvn -f case-studies/spring-batch/pom.xml "-Dpgrace.measure=true" test
+```
+
+The first command only smoke-tests the fixture. The second repeats the smoke check and then runs the frozen protocol, stopping at the first non-OK trial. Start with [`ConcurrentLaunchTest`](src/test/java/example/ConcurrentLaunchTest.java) for the pgrace call and SQL checks. [`BatchFixture`](src/test/java/example/BatchFixture.java) wires the JDBC repository, a synchronous job and the smoke probes.
+
+All workers launch the same job with the same identifying parameter. pgrace commits metadata cleanup before opening the start gate. A Spring Batch rejection or a PostgreSQL serialization/deadlock conflict means an attempt did not win; neither is evidence of a duplicate execution. The committed table checks distinguish those outcomes from duplicate metadata.
+
+See the [frozen plan](../../results/case-studies/spring-batch/PLAN.md) and [results](../../results/case-studies/spring-batch/RESULTS.md) for what the study does and does not establish.

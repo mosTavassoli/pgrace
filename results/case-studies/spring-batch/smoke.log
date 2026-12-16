@@ -1,0 +1,140 @@
+﻿[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------< io.github.mostavassoli:pgrace-spring-batch-case-study >--------
+[INFO] Building pgrace-spring-batch-case-study 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ pgrace-spring-batch-case-study ---
+[INFO] skip non existing resourceDirectory F:\pgrace\case-studies\spring-batch\src\main\resources
+[INFO] skip non existing resourceDirectory F:\pgrace\case-studies\spring-batch\src\main\resources
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ pgrace-spring-batch-case-study ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ pgrace-spring-batch-case-study ---
+[INFO] skip non existing resourceDirectory F:\pgrace\case-studies\spring-batch\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ pgrace-spring-batch-case-study ---
+[WARNING] I/O error reading dependency state: F:\pgrace\case-studies\spring-batch\target\classes: F:\pgrace\case-studies\spring-batch\target\classes
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 2 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.6.1:test (default-test) @ pgrace-spring-batch-case-study ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running example.ConcurrentLaunchTest
+04:56:16.173 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+04:56:16.210 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+04:56:16.325 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+04:56:16.728 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.NpipeSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+04:56:17.579 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Npipe socket (npipe:////./pipe/docker_engine)
+04:56:17.583 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+04:56:17.627 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+  Server Version: 29.5.2
+  API Version: 1.54
+  Operating System: Docker Desktop
+  Total Memory: 5864 MB
+  Labels: 
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+04:56:18.548 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
+04:56:18.796 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Credential helper/store (docker-credential-desktop) does not have credentials for https://index.docker.io/v1/
+04:56:19.146 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 is starting: e4c45200df0d215b6857cb89f91abc852617cfc5d5808654a012a329f5d877a1
+04:56:20.383 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 started in PT1.8339011S
+04:56:20.395 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+04:56:20.396 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+04:56:20.399 [main] INFO org.testcontainers.DockerClientFactory -- ?? Docker server version should be at least 1.6.0
+04:56:20.424 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling docker image: postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641. Please be patient; this may take some time but only needs to be done once.
+04:56:22.691 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Starting to pull image
+04:56:22.731 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending,  0 downloaded,  0 extracted, (0 bytes/0 bytes)
+04:56:24.111 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers: 13 pending,  1 downloaded,  0 extracted, (2 MB/? MB)
+04:56:24.114 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers: 12 pending,  2 downloaded,  0 extracted, (2 MB/? MB)
+04:56:24.217 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers: 11 pending,  3 downloaded,  0 extracted, (4 MB/? MB)
+04:56:24.223 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers: 10 pending,  4 downloaded,  0 extracted, (5 MB/? MB)
+04:56:24.225 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  9 pending,  5 downloaded,  0 extracted, (5 MB/? MB)
+04:56:24.301 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  8 pending,  6 downloaded,  0 extracted, (5 MB/? MB)
+04:56:24.305 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  7 pending,  7 downloaded,  0 extracted, (5 MB/? MB)
+04:56:24.411 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  6 pending,  8 downloaded,  0 extracted, (6 MB/? MB)
+04:56:24.758 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  5 pending,  9 downloaded,  0 extracted, (10 MB/? MB)
+04:56:25.126 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  5 pending, 10 downloaded,  0 extracted, (14 MB/? MB)
+04:56:25.611 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  5 pending, 11 downloaded,  0 extracted, (20 MB/? MB)
+04:56:26.235 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  4 pending, 12 downloaded,  0 extracted, (30 MB/? MB)
+04:56:26.709 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  3 pending, 13 downloaded,  0 extracted, (35 MB/? MB)
+04:56:27.330 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  2 pending, 14 downloaded,  0 extracted, (41 MB/? MB)
+04:56:30.204 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  0 extracted, (75 MB/? MB)
+04:56:35.174 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  1 extracted, (95 MB/? MB)
+04:56:35.469 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  2 extracted, (97 MB/? MB)
+04:56:36.127 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  3 extracted, (99 MB/? MB)
+04:56:36.301 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  4 extracted, (100 MB/? MB)
+04:56:37.540 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  5 extracted, (105 MB/? MB)
+04:56:37.924 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  6 extracted, (107 MB/? MB)
+04:56:38.057 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  7 extracted, (107 MB/? MB)
+04:56:38.183 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  1 pending, 15 downloaded,  8 extracted, (108 MB/? MB)
+04:56:47.390 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded,  8 extracted, (153 MB/154 MB)
+04:56:52.741 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded,  9 extracted, (153 MB/154 MB)
+04:56:53.402 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded, 10 extracted, (153 MB/154 MB)
+04:56:53.508 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded, 11 extracted, (153 MB/154 MB)
+04:56:53.604 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded, 12 extracted, (153 MB/154 MB)
+04:56:53.612 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded, 13 extracted, (153 MB/154 MB)
+04:56:53.783 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pulling image layers:  0 pending, 16 downloaded, 14 extracted, (153 MB/154 MB)
+04:56:53.804 [docker-java-stream--648475123] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Pull complete. 16 layers, pulled in 31s (downloaded 153 MB at 4 MB/s)
+04:56:53.805 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Image postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 pull took PT33.3811395S
+04:56:54.132 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Creating container for image: postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641
+04:56:54.597 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 is starting: 9d883a3da88e8d32d3c77452921ecd92f7c0464fad2f95aa6a6944891247f18c
+04:56:57.345 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 started in PT3.2127046S
+04:56:57.347 [main] INFO tc.postgres:17.9-bookworm@sha256:47f917... -- Container is started (JDBC URL: jdbc:postgresql://localhost:61135/test?loggerLevel=OFF)
+04:56:57.355 [main] INFO org.testcontainers.ext.ScriptUtils -- Executing database script from org/springframework/batch/core/schema-postgresql.sql
+04:56:57.642 [main] INFO org.testcontainers.ext.ScriptUtils -- Executed database script from org/springframework/batch/core/schema-postgresql.sql in 286 ms.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-16T04:56:59.048+01:00  INFO 2668 --- [           main] example.ConcurrentLaunchTest             : Starting ConcurrentLaunchTest using Java 21.0.13 with PID 2668 (started by MOSTAFA in F:\pgrace\case-studies\spring-batch)
+2026-12-16T04:56:59.052+01:00  INFO 2668 --- [           main] example.ConcurrentLaunchTest             : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T04:57:00.792+01:00  INFO 2668 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T04:57:00.902+01:00  INFO 2668 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@6abb7b7d
+2026-12-16T04:57:00.905+01:00  INFO 2668 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T04:57:01.330+01:00  INFO 2668 --- [           main] example.ConcurrentLaunchTest             : Started ConcurrentLaunchTest in 2.836 seconds (process running for 46.334)
+mvn : Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases 
+of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: 
+https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+At line:4 char:1
++ mvn -B --no-transfer-progress '-Dstyle.color=never' "-Dmaven.repo.loc ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Mockito is curr...ockito.html#0.3:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WARNING: A Java agent has been loaded dynamically (C:\Users\MOSTAFA\AppData\Local\Temp\opencode\pgrace-spring-batch-m2\
+net\bytebuddy\byte-buddy-agent\1.18.17\byte-buddy-agent-1.18.17.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has 
+been appended
+PostgreSQL container=9d883a3da88e8d32d3c77452921ecd92f7c0464fad2f95aa6a6944891247f18c imageId=sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641 mappedPort=61135
+2026-12-16T04:57:03.422+01:00  INFO 2668 --- [           main] o.s.b.c.l.s.TaskExecutorJobLauncher      : Job: [SimpleJob: [name=pgraceSpringBatch]] launched with the following parameters: [{JobParameter{name='case', value=same-instance, type=class java.lang.String, identifying=true}}]
+2026-12-16T04:57:03.529+01:00  INFO 2668 --- [           main] o.s.batch.core.step.AbstractStep         : Executing step: [pause]
+2026-12-16T04:57:05.560+01:00  INFO 2668 --- [           main] o.s.batch.core.step.AbstractStep         : Step: [pause] executed in 2s39ms
+2026-12-16T04:57:05.607+01:00  INFO 2668 --- [           main] o.s.b.c.l.s.TaskExecutorJobLauncher      : Job: [SimpleJob: [name=pgraceSpringBatch]] completed with the following parameters: [{JobParameter{name='case', value=same-instance, type=class java.lang.String, identifying=true}}] and the following status: [COMPLETED] in 2s157ms
+Smoke PASS: repository=SimpleJobRepository, server=17.9 (Debian 17.9-1.pgdg12+1), create=serializable, identifying=case=same-instance, same-thread launch returned after committed COMPLETED, committed pgrace reset
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 50.61 s -- in example.ConcurrentLaunchTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  57.437 s
+[INFO] Finished at: 2026-12-16T04:57:07+01:00
+[INFO] ------------------------------------------------------------------------

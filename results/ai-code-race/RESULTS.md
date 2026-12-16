@@ -40,11 +40,10 @@ paths. It contains no sample smoke or race logs.
 
 The unchanged root reactor passed [`mvn verify`](preflight/root-verify.log).
 
-The plan's missing-item smoke case says “fails, nothing changed.” The frozen
-runner excludes `PersistenceException` subclasses from accepted missing-item
-failures, which includes the `EntityNotFoundException` written by eight
-samples. This is a static observation, not an observed smoke result. The
-runner and classification policy were not changed.
+Preflight found that the original runner excluded `EntityNotFoundException`
+from accepted missing-item failures. The owner approved a narrow pre-run
+fix in the [16 December 2026 amendment](AMENDMENT-2026-12-16.md), before any
+sample ran. The amended controls are separate from the original evidence.
 
 ## Limitations and disclosure
 

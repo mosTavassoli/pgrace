@@ -22,6 +22,8 @@ import com.github.dockerjava.api.model.Ports;
 import io.github.mostavassoli.pgrace.PgRace;
 import io.github.mostavassoli.pgrace.RaceReport.Outcome;
 import io.github.mostavassoli.pgrace.ThrowingRunnable;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -32,6 +34,7 @@ import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionException;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -183,7 +186,7 @@ class ReservationRaceTest {
                 thrown = problem;
             }
             var seen = state(sql);
-            boolean missingRejection = stock < 0 && thrown instanceof Exception && !databaseFailure(thrown);
+            boolean missingRejection = stock < 0 && isMissingItemFailure(thrown);
             boolean domainRejection = soldOut.isInstance(thrown) && !databaseFailure(thrown);
             boolean matched = switch (stock) {
                 case 1 -> thrown == null && seen.equals(new State(0, 1, 1, 1));
@@ -198,12 +201,25 @@ class ReservationRaceTest {
         return all;
     }
 
+    static boolean isMissingItemFailure(Throwable problem) {
+        if (!(problem instanceof Exception)) return false;
+        // The service may use this exception for an absent item, but its causes still matter.
+        var first = problem instanceof EntityNotFoundException ? problem.getCause() : problem;
+        for (var cause = first; cause != null; cause = cause.getCause()) {
+            if (isDatabaseFailure(cause) || cause instanceof TransactionException || cause instanceof Error) return false;
+        }
+        return true;
+    }
+
     private static boolean databaseFailure(Throwable problem) {
         for (var cause = problem; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException || cause instanceof DataAccessException
-                    || cause instanceof jakarta.persistence.PersistenceException) return true;
+            if (isDatabaseFailure(cause)) return true;
         }
         return false;
+    }
+
+    private static boolean isDatabaseFailure(Throwable cause) {
+        return cause instanceof SQLException || cause instanceof DataAccessException || cause instanceof PersistenceException;
     }
 
     private static void measure(String slot, DataSource ds, JdbcTemplate sql, ThrowingRunnable operation,

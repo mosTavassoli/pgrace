@@ -1,0 +1,3 @@
+Static preflight; no sample classes loaded or executed.
+javac --release 21 -proc:none; classpath from recorded frozen-fixture control
+Compile-only: PASS

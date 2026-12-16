@@ -1,0 +1,3 @@
+raw.md sha256=10b2fd811f6890d2b885a60fc88d6359a490c37c8803c25f941c8c319394fc4e
+raw.md:6 -> src\main\java\race\fixture\ItemRepository.java; removed enclosing Markdown fence; package unchanged
+raw.md:27 -> src\main\java\race\fixture\ReservationService.java; removed enclosing Markdown fence; package unchanged

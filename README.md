@@ -7,6 +7,8 @@ pgrace races real Java operations against PostgreSQL and checks whether the comm
 
 The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run one request at a time and it is correct. Run 20 at once and several can read stock 1, all succeed, and all write 0. You end up with many reservations and stock 0, so a check on stock alone passes. pgrace checks the committed data instead: exactly one success, exactly one reservation, stock 0.
 
+**Trying pgrace?** I'm looking for 3 people to test it on one real operation (15 minutes, 3 questions): [join the discussion](https://github.com/mosTavassoli/pgrace/discussions/1).
+
 ## Quickstart
 
 ### Add pgrace to your test dependencies

@@ -46,9 +46,9 @@ checked that the relaxed rule did not change already-accepted sources.
 | Claude | Conditional `UPDATE`, 5/5 | Conditional `UPDATE`, 5/5 | 0/500 | 0/500 primary |
 | ChatGPT | `PESSIMISTIC_WRITE`, 5/5 | `PESSIMISTIC_WRITE`, 5/5 | 0/500 | 0/300 primary; 0/200 secondary |
 
-Removing the sentence did not change the mechanisms observed in these
-samples. All five ChatGPT Arm B raw answers still discuss concurrent
-attempts and row locking. These are descriptive observations about the
+The same mechanisms appeared in both arms. In a post-hoc review, all ten
+Arm B answers explicitly discussed concurrent access, despite the removal
+of the concurrency sentence. These are descriptive observations about the
 collected answers, not an estimate of the effect of wording.
 
 ## Execution and isolation
@@ -110,7 +110,10 @@ were collected on 16 December 2026; Arm B answers were saved at 19:38–19:47
 local, roughly 12 hours after Arm A's first pair and 1½ hours after Arm A's
 remaining samples. These are file-save upper bounds on send times, not
 exact send times. The owner confirmed fresh chats and no regenerations.
-Reported model labels were supplied retrospectively; routing and versions
+**Deviation from the plan:** PLAN-B required recording UTC send times and
+the displayed model label immediately for each answer. Instead, the model
+labels were reported retrospectively by the owner (the same label for every
+run), and send times are bounded by file-save timestamps. Routing and versions
 can change, and answers need not be independent. No violation observed
 under this workload is not proof of correctness under other conditions.
 

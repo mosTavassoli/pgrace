@@ -1,0 +1,21 @@
+Arm  Slot        Primary versus secondary
+A    claude-01  2 files byte-identical to primary and recorded outputs
+A    chatgpt-01  2 files byte-identical to primary and recorded outputs
+A    claude-02  2 files byte-identical to primary and recorded outputs
+A    chatgpt-02  2 files byte-identical to primary and recorded outputs
+A    claude-03  2 files byte-identical to primary and recorded outputs
+A    chatgpt-03  2 files byte-identical to primary and recorded outputs
+A    claude-04  2 files byte-identical to primary and recorded outputs
+A    chatgpt-04  2 files byte-identical to primary and recorded outputs
+A    claude-05  2 files byte-identical to primary and recorded outputs
+A    chatgpt-05  2 files byte-identical to primary and recorded outputs
+B    claude-01  2 files byte-identical to primary and recorded outputs
+B    chatgpt-01  2 files byte-identical to primary and recorded outputs
+B    claude-02  2 files byte-identical to primary and recorded outputs
+B    chatgpt-02  primary rejected; secondary compiled
+B    claude-03  2 files byte-identical to primary and recorded outputs
+B    chatgpt-03  primary rejected; secondary compiled
+B    claude-04  2 files byte-identical to primary and recorded outputs
+B    chatgpt-04  2 files byte-identical to primary and recorded outputs
+B    claude-05  2 files byte-identical to primary and recorded outputs
+B    chatgpt-05  2 files byte-identical to primary and recorded outputs

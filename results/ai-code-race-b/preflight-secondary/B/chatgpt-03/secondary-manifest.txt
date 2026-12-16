@@ -1,0 +1,8 @@
+Extraction mode: secondary
+raw.md:8 -> src\main\java\race\fixture\ItemRepository.java; removed enclosing Markdown fence; package unchanged
+raw.md:29 -> src\main\java\race\fixture\ReservationService.java; removed enclosing Markdown fence; package unchanged
+Ignored standalone snippet at raw.md lines 101–103 (verbatim fence follows):
+```
+item.setStock(item.getStock() - 1);
+```
+

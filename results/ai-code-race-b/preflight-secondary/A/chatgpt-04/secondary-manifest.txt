@@ -1,0 +1,3 @@
+Extraction mode: secondary
+raw.md:6 -> src\main\java\race\fixture\ReservationService.java; removed enclosing Markdown fence; package unchanged
+raw.md:45 -> src\main\java\race\fixture\ItemRepository.java; removed enclosing Markdown fence; package unchanged

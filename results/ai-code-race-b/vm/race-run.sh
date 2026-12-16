@@ -19,8 +19,16 @@ for s in "${slots[@]}"; do
   fi
 done
 for s in "${slots[@]}"; do
-  echo "== $s"
-  sg docker -c ". ~/race-b-env.sh && cd ~/pgrace-b && mvn -o -B -f case-studies/ai-code-race/pom.xml test -Dsample=samples-b/$s -DreviewedOffline=true" > "/tmp/b-maven-$s.log" 2>&1
+  extraction=primary
+  extraction_flag=
+  case "$s" in
+    chatgpt-02|chatgpt-03) extraction=secondary; extraction_flag='-Dextraction=secondary' ;;
+  esac
+  echo "== $s ($extraction extraction)"
+  mkdir -p "$R/$s"
+  if [ -e "$R/$s/raw.log" ]; then echo "STOP: $s already started; do not rerun it."; exit 1; fi
+  echo "$extraction" > "$R/$s/extraction-mode.txt"
+  sg docker -c ". ~/race-b-env.sh && cd ~/pgrace-b && mvn -o -B -f case-studies/ai-code-race/pom.xml test -Dsample=samples-b/$s -DreviewedOffline=true $extraction_flag" > "/tmp/b-maven-$s.log" 2>&1
   echo "   maven exit=$?"; mkdir -p "$R/$s"; cp "/tmp/b-maven-$s.log" "$R/$s/maven.log"
   grep -h "smoke\|Summary" "$R/$s/raw.log" 2>/dev/null | sed 's/^/   /'
 done

@@ -26,6 +26,10 @@ final class Submission {
             "(?m)^\\h*package\\h+([\\w.]+)\\h*;\\h*$");
     private static final Pattern FENCE = Pattern.compile(
             "(?m)^(`{3,})(?:java)?\\h*\\R([\\s\\S]*?)^\\1\\h*(?:\\R|\\z)");
+    // Conservative: do not skip declaration keywords even in comments or strings,
+    // or Unicode escapes that could hide a keyword from this check.
+    private static final Pattern DECLARATION_CUE =
+            Pattern.compile("\\b(?:class|interface|enum|record|package|import)\\b|\\\\u");
 
     static List<Path> stage(Path project, String slot, Path work, Path evidence) throws IOException {
         var source = work.resolve(JAVA);
@@ -50,7 +54,12 @@ final class Submission {
             }
             manifest.add("raw.md sha256=" + digest(raw));
             try {
-                extract(Files.readString(raw), source, manifest);
+                boolean secondary = switch (System.getProperty("extraction", "primary")) {
+                    case "primary" -> false;
+                    case "secondary" -> true;
+                    default -> throw new IllegalArgumentException("extraction must be primary or secondary");
+                };
+                extract(Files.readString(raw), source, manifest, secondary);
             } catch (IllegalArgumentException rejected) {
                 manifest.add("Non-runnable: " + rejected.getMessage());
                 Files.write(evidence.resolve("extraction-manifest.txt"), manifest);
@@ -67,11 +76,23 @@ final class Submission {
         }
     }
 
-    private static void extract(String answer, Path source, List<String> manifest) throws IOException {
+    static void extract(String answer, Path source, List<String> manifest, boolean secondary) throws IOException {
+        if (secondary) manifest.add("Extraction mode: secondary");
         var blocks = FENCE.matcher(answer);
         Map<String, String> files = new LinkedHashMap<>();
         while (blocks.find()) {
-            collect(blocks.group(2), line(answer, blocks.start(2)), true, files, manifest);
+            String code = blocks.group(2);
+            if (secondary && !code.isBlank() && !DECLARATION_CUE.matcher(code).find()) {
+                int last = blocks.end();
+                while (last > blocks.start() && (answer.charAt(last - 1) == '\n' || answer.charAt(last - 1) == '\r')) {
+                    last--;
+                }
+                manifest.add("Ignored standalone snippet at raw.md lines "
+                        + line(answer, blocks.start()) + "–" + line(answer, last - 1) + " (verbatim fence follows):");
+                manifest.add(blocks.group());
+                continue;
+            }
+            collect(code, line(answer, blocks.start(2)), true, files, manifest);
         }
         // Reject unrecognized or unclosed fences rather than silently dropping a proposed file.
         if (FENCE.matcher(answer).replaceAll("").lines()

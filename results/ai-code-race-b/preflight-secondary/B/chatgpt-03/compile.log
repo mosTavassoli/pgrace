@@ -1,0 +1,2 @@
+javac --release 21 -proc:none; no classes loaded
+Compile-only: PASS

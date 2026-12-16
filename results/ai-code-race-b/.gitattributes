@@ -2,5 +2,7 @@
 /PROMPT-B.sha256 text eol=lf
 /controls-host/** -text
 /preflight/**/*.java -text
+/preflight-secondary/**/*.java -text
+/preflight-secondary/**/*-manifest.txt -text
 /vm/*.sh text eol=lf
 /vm/SHA256SUMS text eol=lf

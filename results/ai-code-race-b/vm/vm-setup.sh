@@ -14,7 +14,7 @@ export PATH=$JAVA_HOME/bin:$HOME/tools/apache-maven-3.9.11/bin:$PATH
 export TESTCONTAINERS_RYUK_DISABLED=true
 EOF
 echo "== 4/6 fixture (no samples)"; mkdir -p ~/pgrace-b; cd ~/pgrace-b
-curl -fsSL "$H/stage1-fixture.tar.gz" -o /tmp/b-s1.tgz; echo "30979d3e25f25634f0dc1b001754dcd7a6f2b199eec1a21fad8ecc5ab347f244  /tmp/b-s1.tgz" | sha256sum -c -; tar xzf /tmp/b-s1.tgz
+curl -fsSL "$H/stage1-fixture.tar.gz" -o /tmp/b-s1.tgz; echo "3585e060d7295ccdce3cd86ba8cf90491b87d2a7d61047869152bacf4c5233f0  /tmp/b-s1.tgz" | sha256sum -c -; tar xzf /tmp/b-s1.tgz
 curl -fsSL "$H/race-run.sh" -o ~/race-run-b.sh; chmod +x ~/race-run-b.sh
 echo "== 5/6 controls (preloads Maven deps and the PostgreSQL image)"
 for c in unsafe atomic; do

@@ -1,0 +1,3 @@
+raw.md:8 -> src\main\java\race\fixture\ItemRepository.java; removed enclosing Markdown fence; package unchanged
+raw.md:29 -> src\main\java\race\fixture\ReservationService.java; removed enclosing Markdown fence; package unchanged
+Non-runnable: No supported Java type at raw line 102

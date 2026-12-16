@@ -16,8 +16,9 @@ was observed to fail the smoke check.
 For the missing-item case only, the amended runner accepts a top-level
 `EntityNotFoundException` if the committed-state check still shows no item
 or reservation. `NoSuchElementException` remains accepted. SQL,
-Spring data-access, other persistence and infrastructure failures remain
-rejected, including failures nested under `EntityNotFoundException`.
+Spring data-access and other persistence failures remain rejected. The
+amended classifier also rejects Spring transaction exceptions and nested
+`Error` instances, including failures nested under `EntityNotFoundException`.
 No change to the workload, fixture, model inputs, or race scoring.
 
 Only the hand-written controls were rerun on this host. The untrusted

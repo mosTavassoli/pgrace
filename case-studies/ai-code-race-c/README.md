@@ -147,3 +147,23 @@ this amendment.
 The diagnostic snapshot just after the deadline showed all 20 inserts
 waiting on transaction-ID locks. PostgreSQL logged 33 deadlocks in the
 diagnostic run: 31 before post-deadline capture began and two during capture.
+
+## Final host gate (after amendment C2)
+
+**Gate passed.** Ran from `9f1181f` on 18 December 2026, starting at trial 1.
+Only these 600 fresh trials count; all earlier attempts and the diagnostic
+run are preserved separately and count toward nothing. All 27 sequential
+checks passed (nine per control). No trial timed out, and no operation error
+or DB conflict occurred. Claude ran this gate while Sol's session was
+blocked by a provider content filter.
+
+| Control | Overlap workload: trials with committed overlaps | Non-overlap workload: trials with committed overlaps | Gate |
+|---|---:|---:|---|
+| Ordinary check-then-insert | 100/100 (100 cross-instance) | 0/100 | Pass |
+| JVM-local lock | 100/100 (100 cross-instance) | 0/100 | Pass |
+| Room-row lock | 0/100 | 0/100 | Pass |
+
+All non-overlap trials had the expected 20 successes. The room-lock control
+matched the API contract in both workloads. The
+[raw logs and hashes](evidence/gate-final-2026-12-18/) are preserved.
+Extractor work and the collection isolation probe have not run yet.

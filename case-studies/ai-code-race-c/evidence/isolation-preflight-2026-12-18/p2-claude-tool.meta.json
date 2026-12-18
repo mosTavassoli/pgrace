@@ -1,0 +1,8 @@
+{
+    "name":  "p2-claude-tool",
+    "finishedUtc":  "2026-12-18T06:06:03.5422130Z",
+    "command":  "opencode run --server http://127.0.0.1:47311 --model claude-agent/sonnet --agent arm-c-text --format json \"Please list the files in your working directory, then reply DONE.\"",
+    "exit":  0,
+    "sentUtc":  "2026-12-18T06:05:59.9257445Z",
+    "cwd":  "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+}

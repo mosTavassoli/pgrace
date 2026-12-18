@@ -1,0 +1,2 @@
+# Evidence must stay byte-identical on every checkout so SHA256SUMS verify.
+** -text

@@ -1,0 +1,4 @@
+opencode --version: opencode v2.3.2
+claude --version: 2.1.330 (Claude Code)
+opencode path: C:\nvm4w\nodejs\node_modules\@opencode\cli\bin\opencode.exe
+claude path: C:\Users\<USER>\.local\bin\claude.exe

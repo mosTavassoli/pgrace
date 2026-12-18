@@ -1,0 +1,7 @@
+opencode.exe : HTTP 404 Not Found
+At C:\nvm4w\nodejs\opencode.ps1:14 char:3
++   & "$basedir/node_modules/@opencode/cli/bin/opencode.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (HTTP 404 Not Found:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

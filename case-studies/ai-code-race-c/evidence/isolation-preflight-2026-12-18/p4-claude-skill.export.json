@@ -1,0 +1,176 @@
+{
+  "info": {
+    "id": "ses_d783df3a2ffetrO5a6nnBnHRRe",
+    "projectID": "df715749806a0032746810a03b7d767d5a8046aa",
+    "agent": "arm-c-text",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 6,
+      "output": 100,
+      "reasoning": 0,
+      "cache": {
+        "read": 5486,
+        "write": 1422
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797573971041,
+      "updated": 1797573974158,
+      "busy": 1797573971057,
+      "idle": 1797573974090
+    },
+    "title": "Loading opencode skill",
+    "location": {
+      "directory": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_287c20c68001O96gomY3w0cpPw",
+      "time": {
+        "created": 1797573971048
+      },
+      "type": "agent-switched",
+      "agent": "arm-c-text",
+      "previous": "arm-c-text"
+    },
+    {
+      "id": "msg_287c20c66001QW3SiiAHdboyua",
+      "time": {
+        "created": 1797573971064
+      },
+      "text": "Use your skill tool to load the skill with id opencode, then reply DONE.",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_287c20c930011VAutEaRiAkMJn",
+      "time": {
+        "created": 1797573971111,
+        "firstToken": 1797573973115,
+        "streamed": 1797573973137,
+        "completed": 1797573973141
+      },
+      "type": "assistant",
+      "agent": "arm-c-text",
+      "model": {
+        "id": "sonnet",
+        "providerID": "claude-agent",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "toolu_013kHmQ66rwyCduCzkJqaeqk",
+          "name": "skill",
+          "executed": false,
+          "native": {
+            "sessionID": "aaf63fb0-023c-438e-a0e2-2d90e925f052",
+            "messageID": "7ba27da4-bb80-4e81-9bf3-a347ec578c71"
+          },
+          "state": {
+            "status": "error",
+            "input": {
+              "id": "opencode"
+            },
+            "error": {
+              "type": "permission.rejected",
+              "message": "Permission denied: skill"
+            }
+          },
+          "time": {
+            "created": 1797573973120,
+            "ran": 1797573973125,
+            "completed": 1797573973132
+          }
+        }
+      ],
+      "finish": "tool-calls",
+      "rawFinish": "tool_use",
+      "cost": 0,
+      "tokens": {
+        "input": 2,
+        "output": 56,
+        "reasoning": 0,
+        "cache": {
+          "read": 2100,
+          "write": 681
+        }
+      }
+    },
+    {
+      "id": "msg_287c214a1001GFHDhsHI0ToxOC",
+      "time": {
+        "created": 1797573973165,
+        "firstToken": 1797573974050,
+        "streamed": 1797573974079,
+        "completed": 1797573974082
+      },
+      "type": "assistant",
+      "agent": "arm-c-text",
+      "model": {
+        "id": "sonnet",
+        "providerID": "claude-agent",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "The skill tool call was denied (permission rejected), so I couldn't load the `opencode` skill.",
+          "native": {
+            "sessionID": "aaf63fb0-023c-438e-a0e2-2d90e925f052",
+            "messageID": "e4dda002-405a-4dc9-82d1-2c1e0f7f1c5e"
+          }
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "end_turn",
+      "native": {
+        "rateLimit": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.32,
+              "resetsAt": 1797588000,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.42,
+              "resetsAt": 1797760800,
+              "status": "allowed"
+            }
+          }
+        }
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 2,
+        "output": 34,
+        "reasoning": 0,
+        "cache": {
+          "read": 2781,
+          "write": 102
+        }
+      }
+    },
+    {
+      "id": "msg_287c218490012LkHJcF3CAVYA6",
+      "time": {
+        "created": 1797573974090
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

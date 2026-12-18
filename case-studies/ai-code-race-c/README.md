@@ -29,7 +29,7 @@ Copy it out before running `mvn clean`.
 
 | File | SHA-256 |
 |---|---|
-| `raw.log` | `6084888677a55955b1dbd4e6195d795a5fea01a58fa01daf7e1997d520440a0` |
+| `raw.log` | `6084888677a55955b1dbd4e6195d795a5fea01a58fa01dafd7e1997d520440a0` |
 | `unsafe-A.log` | `ba735c7274c8ed4c0ff078afc882fae5789737cb89d78e607fbd3bdc484b60c2` |
 | `unsafe-B.log` | `71b646da553b9ff3d4af6848fa098408a5f840e1c57c02cf028924c8af3bfd90` |
 
@@ -42,6 +42,11 @@ address a transport failure. Extraction and collection-isolation preflight
 have not started.
 
 ## Transport follow-up: 18 December 2026
+
+This was a pre-collection transport redesign following an unexplained timeout.
+The [stopped run's raw logs and hashes](evidence/gate-stopped-2026-12-18/) are
+preserved outside `target/`. Its 64 historical observations count zero toward
+the replacement gate.
 
 The original parent log records 10 READY acknowledgments from A and 9 from B
 on outer trial 65. The missing acknowledgment is caller 1 on B. The 19

@@ -1,5 +1,6 @@
 package booking.fixture;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -7,6 +8,7 @@ import org.postgresql.util.PSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Trusted controls only. One mode is fixed at startup. No schedule hooks or delays. */
@@ -25,6 +27,9 @@ public class BookingService {
         if (!java.util.Set.of("unsafe", "local", "room-lock", "exclusion").contains(mode)) {
             throw new IllegalStateException("Select a trusted control");
         }
+        if (mode.equals("exclusion")) {
+            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
     }
 
     public long book(long room, Instant start, Instant end) {
@@ -35,10 +40,16 @@ public class BookingService {
                 return attempt(room, start, end);
             }
         }
-        try {
-            return attempt(room, start, end);
-        } catch (RuntimeException failure) {
-            if (mode.equals("exclusion")) {
+        return mode.equals("exclusion") ? bookWithExclusion(room, start, end) : attempt(room, start, end);
+    }
+
+    private long bookWithExclusion(long room, Instant start, Instant end) {
+        // Catch outside TransactionTemplate: a failed attempt has already rolled back.
+        for (int number = 1; ; number++) {
+            try {
+                return attempt(room, start, end);
+            } catch (RuntimeException failure) {
+                boolean retryable = false;
                 for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                     if (cause instanceof PSQLException pg && "23P01".equals(pg.getSQLState())
                             && pg.getServerErrorMessage() != null
@@ -47,9 +58,13 @@ public class BookingService {
                         unavailable.initCause(failure);
                         throw unavailable;
                     }
+                    if (cause instanceof SQLException sqlFailure) {
+                        String state = sqlFailure.getSQLState();
+                        retryable |= "40P01".equals(state) || "40001".equals(state);
+                    }
                 }
+                if (!retryable || number == 3) throw failure;
             }
-            throw failure;
         }
     }
 

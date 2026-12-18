@@ -105,3 +105,29 @@ isolation probe ran. Before another gate attempt, review a separately
 approved exclusion control with in-service, whole-transaction deadlock
 retries within the plan's existing three-attempt cap. Do not relax the gate
 or count escaped deadlocks as domain rejections.
+
+## Host gate after the exclusion retry amendment: 18 December 2026
+
+**Gate stopped on timeout.** Ran from `7280abb`, starting at trial 1 with
+neither previous attempt counted. All 36 sequential checks passed. The run
+completed 608 of 800 scheduled race trials.
+
+| Control | Overlap workload: trials with committed overlaps | Non-overlap workload: trials with committed overlaps | Gate |
+|---|---:|---:|---|
+| Ordinary check-then-insert | 100/100 (100 cross-instance) | 0/100 | Pass |
+| JVM-local lock | 100/100 (100 cross-instance) | 0/100 | Pass |
+| Room-row lock | 0/100 | 0/100 | Pass |
+| Exclusion constraint with retries | 0 in 8 completed trials; trial 9 timed out | Not run | Stopped |
+
+All completed workloads had zero unexpected operation errors or escaped DB
+conflicts. The first eight exclusion trials also had the expected API
+outcomes. In exclusion trial 9, all 20 handlers recorded GO, but the
+coordinator received no replies before the shared deadline. The trial is
+incomplete; there is no final committed-state snapshot or evidence of
+which callers reached the retry cap. This is not the earlier missing-READY
+failure. The logs locate the timeout after release but do not identify
+what stalled the requests.
+
+The [raw logs and hashes](evidence/gate-retry-amendment-2026-12-18/) are
+preserved alongside both earlier attempts. Root `mvn -B verify` passed.
+No further gate rerun, cap change, extractor work, or isolation probe.

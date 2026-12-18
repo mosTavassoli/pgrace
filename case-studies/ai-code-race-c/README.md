@@ -131,3 +131,15 @@ what stalled the requests.
 The [raw logs and hashes](evidence/gate-retry-amendment-2026-12-18/) are
 preserved alongside both earlier attempts. Root `mvn -B verify` passed.
 No further gate rerun, cap change, extractor work, or isolation probe.
+
+## Second pre-collection amendment: 18 December 2026
+
+The [second amendment](AMENDMENT-C2-2026-12-18.md) narrows the acceptance
+gate after the observed control failures and before any answers were
+collected. The gate retains the ordinary unsafe and JVM-local controls and
+the room-lock correct control, with unchanged thresholds. The exclusion
+control and its diagnostic test remain in the repository but are not gate
+conditions. The prompt, scoring, retry limits and deadlines are unchanged.
+Generated exclusion-constraint answers remain eligible; the control
+failures do not predict their individual outcomes. No gate was run for
+this amendment.

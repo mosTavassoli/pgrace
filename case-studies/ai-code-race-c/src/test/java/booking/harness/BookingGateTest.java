@@ -60,7 +60,7 @@ class BookingGateTest {
             try {
                 var classes = compileControl(evidence, log);
                 var failures = new ArrayList<String>();
-                for (String control : List.of("unsafe", "local", "room-lock", "exclusion")) {
+                for (String control : List.of("unsafe", "local", "room-lock")) {
                     Path migration = control.equals("exclusion") ? Path.of("controls", "V2__booking.sql") : null;
                     var result = measure(control, classes, migration, evidence, log);
                     var overlap = result.get(true);

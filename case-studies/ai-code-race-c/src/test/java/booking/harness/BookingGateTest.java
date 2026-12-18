@@ -1,11 +1,7 @@
 package booking.harness;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntFunction;
 import javax.tools.ToolProvider;
 
 import com.github.dockerjava.api.model.ExposedPort;
@@ -28,9 +25,11 @@ import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 import io.github.mostavassoli.pgrace.PgRace;
 import io.github.mostavassoli.pgrace.RaceReport.Outcome;
+import io.github.mostavassoli.pgrace.RaceReport.TrialResult;
 import io.github.mostavassoli.pgrace.RaceReport.TrialStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -86,6 +85,46 @@ class BookingGateTest {
 
     private static PrintWriter writer(Path path) throws IOException {
         return new PrintWriter(Files.newBufferedWriter(path, CREATE_NEW, WRITE), true);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "armCStress", matches = "true")
+    void barrierStress() throws Exception {
+        var evidence = Path.of("target", "barrier-" + Instant.now().toString().replace(':', '-')).toAbsolutePath();
+        Files.createDirectory(evidence);
+        System.out.println("Arm C barrier stress evidence: " + evidence);
+        var noDb = new PGSimpleDataSource() {
+            @Override public java.sql.Connection getConnection() {
+                throw new AssertionError("Transport stress must not touch the database");
+            }
+        };
+        int completed = 0;
+        try (var log = writer(evidence.resolve("raw.log"));
+             var a = App.start("noop", "A", Path.of("").toAbsolutePath(), evidence, null);
+             var b = App.start("noop", "B", Path.of("").toAbsolutePath(), evidence, null)) {
+            log.printf("start=%s java=%s os=%s A pid=%d B pid=%d%n", Instant.now(),
+                    System.getProperty("java.runtime.version"), System.getProperty("os.name"),
+                    a.process.pid(), b.process.pid());
+            try {
+                if (a.process.pid() == b.process.pid() || !a.db.equals("noop") || !b.db.equals("noop")) {
+                    throw new IllegalStateException("Expected two no-op children");
+                }
+                for (int trial = 1; trial <= 1_000; trial++) {
+                    var run = race(List.of(a, b), trial, deadline(), id -> new Wire.Call(id, BASE, BASE),
+                            PgRace.on(noDb), CALLERS, log);
+                    if (run.result().status() != TrialStatus.OK) throw new AssertionError(run.result());
+                    for (int id = 0; id < CALLERS; id++) {
+                        if (!Wire.Reply.success(id).equals(run.replies().get(id))) {
+                            throw new AssertionError("Reply did not match caller " + id);
+                        }
+                    }
+                    completed++;
+                }
+            } finally {
+                log.printf("finish=%s completed=%d/1000 checkedReplies=%d%n", Instant.now(), completed,
+                        completed * CALLERS);
+            }
+        }
     }
 
     private static Path compileControl(Path evidence, PrintWriter log) throws IOException {
@@ -162,7 +201,14 @@ class BookingGateTest {
             long deadline = deadline();
             var before = db.rows(deadline);
             int smokeTrial = -i - 1;
-            var reply = call(apps.get(i % 2), smokeTrial, i, deadline, check.request(), out -> go(out, smokeTrial));
+            var transport = apps.get(i % 2).transport;
+            var reply = transport.call(smokeTrial, i, deadline, check.request(), () -> {
+                try {
+                    transport.go(smokeTrial, deadline, log);
+                } catch (IOException failure) {
+                    throw new java.io.UncheckedIOException(failure);
+                }
+            }, log);
             var after = db.rows(deadline);
             boolean ok = reply.domain().equals(check.domain()) && (check.domain().isEmpty()
                     ? reply.id() != null && additionsMatch(before, after, check.request(), reply.id())
@@ -200,44 +246,49 @@ class BookingGateTest {
                               PrintWriter log) throws Exception {
         long deadline = deadline();
         int expected = overlapping ? 1 : CALLERS;
+        db.reset(deadline);
+        var run = race(apps, trial, deadline, id -> request(id, overlapping),
+                PgRace.on(db.source()).invariant("no committed overlap", StudyDb.NO_OVERLAP), expected, log);
+        var rows = db.rows(deadline);
+        log.printf("trial=%d %s%ncommitted=%s%n", trial, run.result(), rows);
+        score(rows, run.replies(), overlapping, expected, totals);
+        if (run.result().status() == TrialStatus.ERROR) totals.errors++;
+        totals.conflicts += run.result().counts().get(Outcome.DB_CONFLICT);
+        totals.complete++;
+    }
+
+    private record Run(TrialResult result, Map<Integer, Wire.Reply> replies) {}
+
+    private static Run race(List<App> apps, int trial, long deadline, IntFunction<Wire.Call> request,
+                            PgRace runner, int expected, PrintWriter log) throws Exception {
         var callerIds = new AtomicInteger();
         var ready = new CountDownLatch(CALLERS);
-        var outputs = new ConcurrentHashMap<Integer, DataOutputStream>();
+        var readyIds = ConcurrentHashMap.<Integer>newKeySet();
         var replies = new ConcurrentHashMap<Integer, Wire.Reply>();
-        db.reset(deadline);
         var release = new FutureTask<Void>(() -> {
             if (!ready.await(Wire.remaining(deadline), TimeUnit.MILLISECONDS)) {
-                throw new IOException("Missing READY; got " + outputs.keySet());
+                throw new IOException("Missing READY; got " + readyIds);
             }
-            log.printf("trial=%d GO utc=%s%n", trial, Instant.now());
-            for (var out : outputs.values()) go(out, trial);
+            for (var app : apps) app.transport.go(trial, deadline, log);
             return null;
         });
         Thread.ofPlatform().daemon().name("arm-c-go-" + trial).start(release);
         try {
-            var result = PgRace.on(db.source()).race(CALLERS, () -> {
+            var result = runner.race(CALLERS, () -> {
                 int id = callerIds.getAndIncrement();
-                var reply = call(apps.get(id % 2), trial, id, deadline, request(id, overlapping), out -> {
-                    if (outputs.putIfAbsent(id, out) != null) throw new IOException("Duplicate caller " + id);
-                    log.printf("trial=%d READY caller=%d jvm=%s%n", trial, id, id % 2 == 0 ? "A" : "B");
+                var reply = apps.get(id % 2).transport.call(trial, id, deadline, request.apply(id), () -> {
+                    if (!readyIds.add(id)) throw new IllegalStateException("Duplicate caller " + id);
                     ready.countDown();
-                });
+                }, log);
                 replies.put(id, reply);
-                log.printf("trial=%d caller=%d request=%s response=%s%n", trial, id, request(id, overlapping), reply);
                 reply.signalToPgrace();
             }).expectSuccesses(expected).rejectsWith(Wire.Rejected.class)
-                    .invariant("no committed overlap", StudyDb.NO_OVERLAP)
                     .trials(1).trialTimeout(Duration.ofMillis(Wire.remaining(deadline))).run().trials().getFirst();
-            var rows = db.rows(deadline);
-            log.printf("trial=%d %s%ncommitted=%s%n", trial, result, rows);
             release.get(Wire.remaining(deadline), TimeUnit.MILLISECONDS);
             if (replies.size() != CALLERS) throw new IOException("Incomplete replies: " + replies.keySet());
-            score(rows, replies, overlapping, expected, totals);
-            if (result.status() == TrialStatus.ERROR) totals.errors++;
-            totals.conflicts += result.counts().get(Outcome.DB_CONFLICT);
-            totals.complete++;
+            return new Run(result, Map.copyOf(replies));
         } catch (Exception | Error failure) {
-            log.printf("trial=%d incomplete READY=%s replies=%s failure=%s%n", trial, outputs.keySet(), replies, failure);
+            log.printf("trial=%d incomplete READY=%s replies=%s failure=%s%n", trial, readyIds, replies, failure);
             throw failure; // Do not reset while child operations can still be active.
         } finally {
             release.cancel(true);
@@ -286,34 +337,6 @@ class BookingGateTest {
 
     private static long deadline() { return System.currentTimeMillis() + 30_000; }
 
-    private static void go(DataOutputStream out, int trial) throws IOException {
-        out.writeInt(trial);
-        out.flush();
-    }
-
-    @FunctionalInterface
-    private interface Ready { void signal(DataOutputStream out) throws IOException; }
-
-    private static Wire.Reply call(App app, int trial, int id, long deadline, Wire.Call request, Ready ready)
-            throws IOException {
-        try (var socket = new Socket()) {
-            socket.setTcpNoDelay(true);
-            socket.connect(new InetSocketAddress("127.0.0.1", app.port), Wire.remaining(deadline));
-            socket.setSoTimeout(Wire.remaining(deadline));
-            var out = new DataOutputStream(socket.getOutputStream());
-            var in = new DataInputStream(socket.getInputStream());
-            out.writeLong(deadline);
-            out.writeInt(trial);
-            out.writeInt(id);
-            Wire.sendCall(out, request);
-            out.flush();
-            if (in.readInt() != trial || in.readInt() != id) throw new IOException("Stale READY");
-            ready.signal(out);
-            socket.setSoTimeout(Wire.remaining(deadline));
-            return Wire.Reply.read(in);
-        }
-    }
-
     private static final class Totals {
         int complete, overlap, crossInstance, dbMismatch, apiMismatch, errors, conflicts;
 
@@ -322,7 +345,7 @@ class BookingGateTest {
         }
     }
 
-    private record App(Process process, int port, String db) implements AutoCloseable {
+    private record App(Process process, int port, String db, BarrierTransport transport) implements AutoCloseable {
         static App start(String slot, String name, Path classes, Path evidence, String jdbc) throws Exception {
             String prefix = slot + "-" + name;
             var readyFile = evidence.resolve(prefix + ".ready");
@@ -330,13 +353,16 @@ class BookingGateTest {
             String control = List.of("unsafe", "local", "room-lock", "exclusion").contains(slot)
                     ? "-Dbooking.control=" + slot + "\n" : "";
             Files.writeString(args, control + "-cp\n" + quote(classes + System.getProperty("path.separator")
-                    + CLASSPATH) + "\n" + BookingApp.class.getName() + "\n" + quote(readyFile.toString()) + "\n");
+                    + CLASSPATH) + "\n" + BookingApp.class.getName() + "\n" + quote(readyFile.toString())
+                    + "\n" + name + "\n" + (jdbc == null ? "noop\n" : ""));
             var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
             var builder = new ProcessBuilder(java, "@" + args).redirectErrorStream(true)
                     .redirectOutput(evidence.resolve(prefix + ".log").toFile());
-            builder.environment().put("SPRING_DATASOURCE_URL", jdbc);
-            builder.environment().put("SPRING_DATASOURCE_USERNAME", StudyDb.USER);
-            builder.environment().put("SPRING_DATASOURCE_PASSWORD", StudyDb.PASSWORD);
+            if (jdbc != null) {
+                builder.environment().put("SPRING_DATASOURCE_URL", jdbc);
+                builder.environment().put("SPRING_DATASOURCE_USERNAME", StudyDb.USER);
+                builder.environment().put("SPRING_DATASOURCE_PASSWORD", StudyDb.PASSWORD);
+            }
             var process = builder.start();
             try {
                 long limit = System.nanoTime() + Duration.ofSeconds(60).toNanos();
@@ -344,7 +370,8 @@ class BookingGateTest {
                     if (Files.isRegularFile(readyFile)) {
                         var lines = Files.readAllLines(readyFile);
                         if (Long.parseLong(lines.get(1)) != process.pid()) throw new IOException("Wrong child PID");
-                        return new App(process, Integer.parseInt(lines.getFirst()), lines.get(2));
+                        int port = Integer.parseInt(lines.getFirst());
+                        return new App(process, port, lines.get(2), BarrierTransport.connect(name, port, deadline()));
                     }
                     Thread.sleep(25);
                 }
@@ -357,7 +384,10 @@ class BookingGateTest {
 
         private static String quote(String value) { return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""; }
 
-        @Override public void close() throws InterruptedException { kill(process); }
+        @Override public void close() throws InterruptedException {
+            transport.close();
+            kill(process);
+        }
 
         private static void kill(Process process) throws InterruptedException {
             process.destroy();

@@ -40,3 +40,36 @@ unchanged gate. The logs do not establish why the acknowledgment was missing.
 Do not change trial counts, overlap thresholds or the control schedule to
 address a transport failure. Extraction and collection-isolation preflight
 have not started.
+
+## Transport follow-up: 18 December 2026
+
+The original parent log records 10 READY acknowledgments from A and 9 from B
+on outer trial 65. The missing acknowledgment is caller 1 on B. The 19
+corresponding handler timeouts in the child logs were at the old GO read.
+There is no caller-1 connect, request, or READY-send trace, so the exact
+cause of the missing acknowledgment cannot be determined from those logs.
+The trial stopped in transport, before the booking service was released.
+
+The harness now connects and handshakes all caller lanes before the first
+trial. It reuses ten lanes per child rather than opening a socket per call.
+An independent control channel per JVM releases a local latch only after the
+coordinator has received all 20 READY acknowledgments. IDs still come from
+the pgrace operation and fix the caller-to-JVM route. Trial/caller identities
+are checked on READY and reply, and both channels use the same trial deadline.
+The request, READY, GO and reply stages are recorded on both sides. No retry
+or reconnection is attempted mid-run. Outcome encoding, workload, controls
+and gate criteria are unchanged.
+
+`mvn -B "-DarmCStress=true" test` completed **1,000/1,000** outer trials,
+**20,000/20,000** checked replies (10,000 per child), and **zero timeouts**
+with the same transport and pgrace start gate. The child handlers echoed a
+caller identifier; no Spring booking service or database was used. Root
+`mvn -B verify` passed. The booking gate was **not rerun**; it awaits review.
+
+Stress logs are local at `target/barrier-2026-12-18T05-24-05.668607Z/`.
+
+| File | SHA-256 |
+|---|---|
+| `raw.log` | `729d493da5f7184aa4c0ce9fa8e775fb76231e6707140d867a17cea486f3b6d4` |
+| `noop-A.log` | `adef5a1152d460073adde911c12ef73a640d14667b9e1699ebe08db8eab6a32c` |
+| `noop-B.log` | `7f2a42dfc7123738a71842cf961808c3b2f803bcdda5f23c89099cfed105c77a` |

@@ -166,7 +166,7 @@ blocked by a provider content filter.
 All non-overlap trials had the expected 20 successes. The room-lock control
 matched the API contract in both workloads. The
 [raw logs and hashes](evidence/gate-final-2026-12-18/) are preserved.
-Extractor work and the collection isolation probe have not run yet.
+The extractor and the collection isolation preflight followed; see below.
 
 ## Answer extraction preflight
 
@@ -186,3 +186,24 @@ declaration or Unicode-escape cues. Both modes require a complete
 accept complete helper files with an unambiguous Java filename. The optional
 SQL fence must follow the `V2__booking.sql` heading directly; its body is
 preserved verbatim. Later review and compilation still apply.
+
+## Collection isolation preflight: 18 December 2026
+
+Harmless, non-study probes on the host. The study prompt and skeleton were not
+sent. Tool execution was denied, the attachment arrived inline, export worked
+and the Claude subscription showed no paid fallback. The OpenAI side was not
+run because it needs the owner's sign-in. The Claude Code child still read the
+owner's normal login, wrote transcripts into the owner's home and injected the
+account email. No OS read boundary or egress filter was in place, so collection
+stayed blocked. The [summary and redacted evidence](evidence/isolation-preflight-2026-12-18/SUMMARY.md)
+are preserved.
+
+## Third pre-collection amendment: 18 December 2026
+
+The [third amendment](AMENDMENT-C3-2026-12-18.md) moves collection into one
+fresh disposable VM. The trusted gate runs there online first. Separate
+accounts collect answers and later run them. Credentials are removed before
+any answer is extracted or run, and the same VM runs the answers offline only
+if Stage 2 is triggered. The prompt, models, order, rubric, scoring and
+thresholds are unchanged. Collection still needs a passing in-VM preflight on
+both providers and the owner's approval. No answers have been collected.

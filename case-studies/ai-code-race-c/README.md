@@ -1,9 +1,12 @@
 # Arm C fixture: overlapping room bookings
 
-Local development only. No sample runner or collection command is enabled. The
+No sample runner or collection command is enabled. The
 standalone case study uses published pgrace 0.1.0; it is not part of the root
 Maven reactor. `prompt/` is the input skeleton only. Do not send the harness
 POM, controls, or this README as model input.
+
+For the first C3 VM step, see the [trusted gate bundle](vm/trusted-gate/README.md).
+It does not sign in, send prompts, or run generated code.
 
 Run the trusted host gate from this directory with `mvn -B "-DarmCGate=true" test`.
 It uses a fresh digest-pinned PostgreSQL container per control and dynamically
@@ -186,6 +189,12 @@ declaration or Unicode-escape cues. Both modes require a complete
 accept complete helper files with an unambiguous Java filename. The optional
 SQL fence must follow the `V2__booking.sql` heading directly; its body is
 preserved verbatim. Later review and compilation still apply.
+
+To build the single attachment locally, use `mvn -B test-compile` followed by
+`java -cp target/test-classes booking.harness.PromptAttachment target/PROMPT.txt`.
+The builder includes only the request and its eleven skeleton files. It writes
+UTF-8 with LF, prints the SHA-256, and refuses to replace an existing attachment.
+Building the attachment does not authorize sending it.
 
 ## Collection isolation preflight: 18 December 2026
 

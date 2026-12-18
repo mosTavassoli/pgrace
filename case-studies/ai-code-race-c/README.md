@@ -167,3 +167,22 @@ All non-overlap trials had the expected 20 successes. The room-lock control
 matched the API contract in both workloads. The
 [raw logs and hashes](evidence/gate-final-2026-12-18/) are preserved.
 Extractor work and the collection isolation probe have not run yet.
+
+## Answer extraction preflight
+
+Run the synthetic checks with `mvn -B -Dtest=SubmissionTest test`. To stage
+one raw answer without running it, compile the harness with `mvn -B test-compile`
+and run `java -cp target/test-classes booking.harness.Submission raw.md target/extraction-01`.
+Use a new evidence directory each time. The extractor saves the unmodified
+input, a manifest (including hashes), and the submitted files under `sources/`.
+It does not merge them with the fixture, run Java, or apply the migration.
+
+Primary is the default. Use `"-Dextraction=secondary"` before `-cp` only to
+recover from rejection solely due to standalone Java or plain explanatory
+fences, or to check byte parity for a primary-accepted answer. Record those
+denominators separately. Secondary never skips an SQL fence or a fence with
+declaration or Unicode-escape cues. Both modes require a complete
+`BookingService.java`, reject attempts to replace fixed fixture types, and
+accept complete helper files with an unambiguous Java filename. The optional
+SQL fence must follow the `V2__booking.sql` heading directly; its body is
+preserved verbatim. Later review and compilation still apply.

@@ -1,5 +1,6 @@
 package booking.fixture;
 
+import booking.harness.AttemptTrace;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -46,9 +47,13 @@ public class BookingService {
     private long bookWithExclusion(long room, Instant start, Instant end) {
         // Catch outside TransactionTemplate: a failed attempt has already rolled back.
         for (int number = 1; ; number++) {
+            long began = AttemptTrace.start(number);
             try {
-                return attempt(room, start, end);
+                long id = attempt(room, start, end);
+                AttemptTrace.end(number, began, null);
+                return id;
             } catch (RuntimeException failure) {
+                AttemptTrace.end(number, began, failure);
                 boolean retryable = false;
                 for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                     if (cause instanceof PSQLException pg && "23P01".equals(pg.getSQLState())

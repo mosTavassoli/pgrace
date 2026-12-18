@@ -88,6 +88,27 @@ class BookingGateTest {
     }
 
     @Test
+    @EnabledIfSystemProperty(named = "armCDiagnostic", matches = "true")
+    void exclusionDiagnostic() throws Exception {
+        var evidence = Path.of("target", "exclusion-diagnostic-" + Instant.now().toString().replace(':', '-'))
+                .toAbsolutePath();
+        Files.createDirectory(evidence);
+        System.out.println("Arm C diagnostic evidence (not a gate): " + evidence);
+        try (var log = writer(evidence.resolve("raw.log"))) {
+            log.printf("diagnostic only; java=%s os=%s/%s cpus=%d utc=%s%n", System.getProperty("java.runtime.version"),
+                    System.getProperty("os.name"), System.getProperty("os.arch"),
+                    Runtime.getRuntime().availableProcessors(), Instant.now());
+            try {
+                var classes = compileControl(evidence, log);
+                measure("exclusion", classes, Path.of("controls", "V2__booking.sql"), evidence, log, true);
+            } catch (Exception | Error failure) {
+                failure.printStackTrace(log);
+                throw failure;
+            }
+        }
+    }
+
+    @Test
     @EnabledIfSystemProperty(named = "armCStress", matches = "true")
     void barrierStress() throws Exception {
         var evidence = Path.of("target", "barrier-" + Instant.now().toString().replace(':', '-')).toAbsolutePath();
@@ -152,6 +173,11 @@ class BookingGateTest {
 
     private static Map<Boolean, Totals> measure(String slot, Path classes, Path migration, Path evidence,
                                                 PrintWriter log) throws Exception {
+        return measure(slot, classes, migration, evidence, log, false);
+    }
+
+    private static Map<Boolean, Totals> measure(String slot, Path classes, Path migration, Path evidence,
+                                                PrintWriter log, boolean diagnostic) throws Exception {
         var port = new ExposedPort(5432);
         try (var postgres = new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("booking_study").withLabel("pgrace.study", "arm-c")
@@ -167,8 +193,8 @@ class BookingGateTest {
                     IMAGE, postgres.getContainerInfo().getImageId(), postgres.getMappedPort(5432));
             var db = new StudyDb(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
             db.setup(RESOURCES.resolve("schema.sql"), migration, log);
-            try (var a = App.start(slot, "A", classes, evidence, postgres.getJdbcUrl());
-                 var b = App.start(slot, "B", classes, evidence, postgres.getJdbcUrl())) {
+            try (var a = App.start(slot, "A", classes, evidence, postgres.getJdbcUrl(), diagnostic);
+                 var b = App.start(slot, "B", classes, evidence, postgres.getJdbcUrl(), diagnostic)) {
                 var identity = db.identity();
                 if (a.process.pid() == b.process.pid() || !a.db.equals(identity) || !b.db.equals(identity)) {
                     throw new IllegalStateException("Expected two JVM processes sharing one database");
@@ -176,10 +202,53 @@ class BookingGateTest {
                 log.printf("A pid=%d port=%d B pid=%d port=%d database=%s%n",
                         a.process.pid(), a.port, b.process.pid(), b.port, identity);
                 var apps = List.of(a, b);
+                if (diagnostic) {
+                    try {
+                        DiagnosticCapture.settings(db, evidence.resolve("postgresql-settings.tsv"));
+                        return Map.of(true, diagnosticWorkload(db, apps, evidence, log));
+                    } finally {
+                        DiagnosticCapture.serverLog(postgres, evidence, log);
+                    }
+                }
                 if (!smoke(db, apps, log)) throw new AssertionError("Control smoke mismatch: " + slot);
                 return Map.of(true, workload(db, apps, true, log), false, workload(db, apps, false, log));
             }
         }
+    }
+
+    private static Totals diagnosticWorkload(StudyDb db, List<App> apps, Path evidence, PrintWriter log)
+            throws Exception {
+        var totals = new Totals();
+        try {
+            for (int id = 1; id <= 300; id++) {
+                long started = System.nanoTime();
+                log.printf("diagnostic trial=%d status=start utc=%s%n", id, Instant.now());
+                try {
+                    trial(db, apps, id, true, totals, log);
+                } catch (Exception | Error failure) {
+                    if (isTimeout(failure)) {
+                        log.printf("diagnostic trial=%d status=timeout duration_us=%d%n",
+                                id, (System.nanoTime() - started) / 1_000);
+                        DiagnosticCapture.deadline(id, db, apps.get(0).process.pid(), apps.get(1).process.pid(),
+                                evidence, log);
+                    }
+                    throw failure;
+                }
+                log.printf("diagnostic trial=%d status=complete duration_us=%d%n", id, (System.nanoTime() - started) / 1_000);
+            }
+            return totals;
+        } finally {
+            log.printf("diagnostic summary complete=%d/300 overlap=%d dbMismatch=%d apiMismatch=%d errors=%d conflicts=%d%n",
+                    totals.complete, totals.overlap, totals.dbMismatch, totals.apiMismatch, totals.errors, totals.conflicts);
+        }
+    }
+
+    private static boolean isTimeout(Throwable failure) {
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.net.SocketTimeoutException
+                    || cause instanceof java.util.concurrent.TimeoutException) return true;
+        }
+        return false;
     }
 
     private static boolean smoke(StudyDb db, List<App> apps, PrintWriter log) throws Exception {
@@ -347,11 +416,17 @@ class BookingGateTest {
 
     private record App(Process process, int port, String db, BarrierTransport transport) implements AutoCloseable {
         static App start(String slot, String name, Path classes, Path evidence, String jdbc) throws Exception {
+            return start(slot, name, classes, evidence, jdbc, false);
+        }
+
+        static App start(String slot, String name, Path classes, Path evidence, String jdbc, boolean diagnostic)
+                throws Exception {
             String prefix = slot + "-" + name;
             var readyFile = evidence.resolve(prefix + ".ready");
             var args = evidence.resolve(prefix + ".args");
             String control = List.of("unsafe", "local", "room-lock", "exclusion").contains(slot)
                     ? "-Dbooking.control=" + slot + "\n" : "";
+            if (diagnostic) control += "-Dbooking.diagnostic=true\n";
             Files.writeString(args, control + "-cp\n" + quote(classes + System.getProperty("path.separator")
                     + CLASSPATH) + "\n" + BookingApp.class.getName() + "\n" + quote(readyFile.toString())
                     + "\n" + name + "\n" + (jdbc == null ? "noop\n" : ""));

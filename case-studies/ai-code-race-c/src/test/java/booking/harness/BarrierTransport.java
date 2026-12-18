@@ -191,7 +191,13 @@ final class BarrierTransport implements AutoCloseable {
                     Wire.remaining(deadline);
                     event(log, name, trial, caller, "GO-received", "handler");
                     stage = "reply-send";
-                    var reply = book.call(request);
+                    Wire.Reply reply;
+                    AttemptTrace.enter(name, trial, caller);
+                    try {
+                        reply = book.call(request);
+                    } finally {
+                        AttemptTrace.leave();
+                    }
                     Wire.remaining(deadline);
                     if (wave.finished.incrementAndGet() == wave.expected) waves.remove(trial, wave);
                     identify(channel.out, trial, caller);

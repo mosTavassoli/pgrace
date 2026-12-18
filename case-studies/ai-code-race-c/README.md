@@ -143,3 +143,7 @@ conditions. The prompt, scoring, retry limits and deadlines are unchanged.
 Generated exclusion-constraint answers remain eligible; the control
 failures do not predict their individual outcomes. No gate was run for
 this amendment.
+
+The diagnostic snapshot just after the deadline showed all 20 inserts
+waiting on transaction-ID locks. PostgreSQL logged 33 deadlocks in the
+diagnostic run: 31 before post-deadline capture began and two during capture.

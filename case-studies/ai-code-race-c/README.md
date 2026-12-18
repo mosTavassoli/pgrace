@@ -78,3 +78,30 @@ Stress logs are local at `target/barrier-2026-12-18T05-24-05.668607Z/`.
 | `raw.log` | `729d493da5f7184aa4c0ce9fa8e775fb76231e6707140d867a17cea486f3b6d4` |
 | `noop-A.log` | `adef5a1152d460073adde911c12ef73a640d14667b9e1699ebe08db8eab6a32c` |
 | `noop-B.log` | `7f2a42dfc7123738a71842cf961808c3b2f803bcdda5f23c89099cfed105c77a` |
+
+## Full host gate rerun: 18 December 2026
+
+**Gate failed on exclusion-control API behavior.** The unchanged rerun
+started at trial 1, passed all 36 sequential checks and completed all 800
+race trials. No transport timeout occurred. No historical trial was counted.
+
+| Control | Overlap workload: trials with committed overlaps | Non-overlap workload: trials with committed overlaps | Gate |
+|---|---:|---:|---|
+| Ordinary check-then-insert | 100/100 (99 cross-instance) | 0/100 | Pass |
+| JVM-local lock | 100/100 (100 cross-instance) | 0/100 | Pass |
+| Room-row lock | 0/100 | 0/100 | Pass |
+| Exclusion constraint | 0/100 | 0/100 | Fail |
+
+All non-overlap trials had the expected 20 successes. The room-lock control
+matched the API contract in both workloads. The exclusion control preserved
+the expected committed row count and never committed an overlap, but had
+22/100 overlap trials with API mismatches. Those trials returned 418 escaped
+`40P01` deadlock failures in total instead of `RoomUnavailable`. These are DB
+conflicts, not unexpected operation errors or committed-data violations.
+
+The [rerun logs and hashes](evidence/gate-rerun-2026-12-18/) preserve the
+unmodified evidence. Root `mvn -B verify` passed. No extractor or model
+isolation probe ran. Before another gate attempt, review a separately
+approved exclusion control with in-service, whole-transaction deadlock
+retries within the plan's existing three-attempt cap. Do not relax the gate
+or count escaped deadlocks as domain rejections.

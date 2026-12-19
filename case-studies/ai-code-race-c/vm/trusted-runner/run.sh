@@ -6,10 +6,10 @@ export LC_ALL=C PATH=/usr/bin:/bin
 unset BASH_ENV ENV TAR_OPTIONS
 
 die() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
-[[ $# == 2 ]] || die 'use --prepare SHA256 or --offline-nic-disconnected SHA256'
+[[ $# == 2 ]] || die 'use --prepare, --resume-sudo-check or --offline-nic-disconnected with SHA256'
 mode=$1
 case "$mode" in
-  --prepare|--offline-nic-disconnected) ;;
+  --prepare|--resume-sudo-check|--offline-nic-disconnected) ;;
   *) die 'unknown mode' ;;
 esac
 fixture_sha=$2
@@ -17,6 +17,7 @@ fixture_sha=$2
 
 state=/var/lib/armc
 bundle=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+. "$bundle/sudo-check.sh"
 phase_state=$state/trusted-runner
 revision=f902924bc8f531c86f883b046d2c54847f0113e5
 image='postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641'
@@ -151,6 +152,26 @@ if [[ $mode == --prepare ]]; then
 else
   sudo test -d "$phase_state" && sudo test ! -L "$phase_state" &&
     [[ $(sudo stat -c '%u:%a' -- "$phase_state") == 0:700 ]] || die 'rehearsal state is not private and root-owned'
+fi
+
+if [[ $mode == --resume-sudo-check ]]; then
+  # One reviewed recovery for the original preparation's listing-status bug.
+  # An offline attempt never started, and we do not recreate or repair users.
+  for p in prepared probe.ip offline-started resume-started; do
+    sudo test ! -e "$phase_state/$p" && sudo test ! -L "$phase_state/$p" \
+      || die "unexpected rehearsal marker: $p"
+  done
+  prior=("$operator_home"/armc/trusted-runner-prepare.*)
+  [[ ${#prior[@]} == 1 && -d ${prior[0]} && ! -L ${prior[0]} ]] \
+    || die 'expected one original preparation evidence directory'
+  (cd -- "${prior[0]}" && sha256sum --strict -c SHA256SUMS)
+  grep -Fxq 'STOP: sudo reports permissions for runner' "${prior[0]}/rehearsal.log" &&
+    grep -Eq '^Exit=1 UTC=' "${prior[0]}/rehearsal.log" &&
+    grep -Fq " mode=--prepare expected fixture=$revision expected sha256=$fixture_sha" \
+      "${prior[0]}/rehearsal.log" || die 'original preparation did not stop at the reviewed sudo check'
+  sudo mkdir -m 0700 -- "$phase_state/resume-started" || die 'recovery already started; do not retry'
+  printf 'Resuming preparation after checked sudo-listing stop: %s\n' "${prior[0]}"
+elif [[ $mode == --offline-nic-disconnected ]]; then
   root_marker "$phase_state/prepared"
   [[ $(sudo cat "$phase_state/prepared") == "$revision $fixture_sha $(cat /etc/machine-id)" ]] \
     || die 'preparation marker differs from this guest or the approved archive'
@@ -247,11 +268,17 @@ printf '%s\n%s\n' "$java_version" "$maven_version"
 grep -qF '21.0.13+9' <<<"$java_version" && grep -qF 'Apache Maven 3.9.11' <<<"$maven_version" \
   || die 'runner Java or Maven version unexpected'
 [[ $(cat "$gate/fixture.commit") == "$revision" ]] || die 'operator marker unreadable'
-if sudo_rules=$(sudo /usr/bin/env LC_ALL=C /usr/bin/sudo -n -l -U runner 2>&1); then
-  die 'sudo reports permissions for runner'
-fi
-grep -qF 'User runner is not allowed to run sudo' <<<"$sudo_rules" || die 'runner sudo denial was not established'
-printf '%s\n' "$sudo_rules"
+# Positive control for the same command-specific *listing*, not execution.
+policy() { sudo /usr/bin/env LC_ALL=C /usr/bin/sudo -n -l -U "$@"; }
+policy "$operator" -- /usr/bin/true || die 'operator sudo policy query failed'
+listing_rc=0
+command_rc=0
+sudo_rules=$(policy runner 2>&1) || listing_rc=$?
+sudo_command=$(policy runner -- /usr/bin/true 2>&1) || command_rc=$?
+printf 'Runner sudo listing exit=%d\n%s\nRunner command query exit=%d\n%s\n' \
+  "$listing_rc" "$sudo_rules" "$command_rc" "$sudo_command"
+runner_sudo_denied "$listing_rc" "$sudo_rules" "$command_rc" \
+  || die 'runner sudo denial was not established'
 
 # The socket denial must report a permission error, not merely a missing
 # socket, failed service, or arbitrary CLI exit. The home probe uses only the
@@ -289,7 +316,7 @@ https_probe() {
     --write-out '%{remote_ip}\n' "$@" "https://$probe_host/"
 }
 
-if [[ $mode == --prepare ]]; then
+if [[ $mode == --prepare || $mode == --resume-sudo-check ]]; then
   dns_probe | tee "$evidence/dns-online.txt"
   probe_ip=$(https_probe)
   [[ $probe_ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die 'online HTTPS did not report an IPv4 peer'
@@ -317,7 +344,7 @@ runner_image=$(runner_docker image inspect "$image" --format '{{.Id}}') \
 [[ $runner_image == "$root_image" ]] || die 'image IDs differ'
 printf 'Exact pinned reference resolves to %s in both stores\n' "$runner_image"
 
-if [[ $mode == --prepare ]]; then
+if [[ $mode == --prepare || $mode == --resume-sudo-check ]]; then
   printf '%s %s %s\n' "$revision" "$fixture_sha" "$(cat /etc/machine-id)" |
     sudo tee "$phase_state/prepared" >/dev/null
   success='Prepared only. Disconnect the Hyper-V NIC before the offline command.'

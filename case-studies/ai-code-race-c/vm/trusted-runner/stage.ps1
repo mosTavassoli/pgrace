@@ -20,20 +20,21 @@ $serve = Join-Path $out 'serve'
 [void](New-Item -ItemType Directory -Path $work, $serve)
 
 $utf8 = [Text.UTF8Encoding]::new($false)
-foreach ($file in @('start.sh', 'run.sh', 'verify-fixture.py')) {
+$scripts = @('start.sh', 'run.sh', 'verify-fixture.py', 'sudo-check.sh')
+foreach ($file in $scripts) {
     $src = Join-Path $PSScriptRoot $file
     [IO.File]::WriteAllText((Join-Path $work $file), [IO.File]::ReadAllText($src).Replace("`r`n", "`n"), $utf8)
 }
 [IO.File]::WriteAllText((Join-Path $work 'fixture.sha256'), "$ApprovedFixtureSha`n", $utf8)
-$contents = @('start.sh', 'run.sh', 'verify-fixture.py', 'fixture.sha256')
+$contents = $scripts + @('fixture.sha256')
 $manifest = ($contents | ForEach-Object {
     $sha = (Get-FileHash -LiteralPath (Join-Path $work $_) -Algorithm SHA256).Hash.ToLowerInvariant()
     "$sha  $_`n"
 }) -join ''
 [IO.File]::WriteAllText((Join-Path $work 'SHA256SUMS'), $manifest, $utf8)
 
-$bundle = Join-Path $serve 'r.tgz'
-tar -czf $bundle -C $work start.sh run.sh verify-fixture.py fixture.sha256 SHA256SUMS
+$bundle = Join-Path $serve 'r2.tgz'
+tar -czf $bundle -C $work @contents SHA256SUMS
 if ($LASTEXITCODE -ne 0) { throw 'Cannot build trusted runner bundle.' }
 $sha = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
 "Bundle SHA-256: $sha"

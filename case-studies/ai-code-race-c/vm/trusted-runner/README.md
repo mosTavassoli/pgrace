@@ -12,15 +12,22 @@ The original gate logs and phase file are not modified.
    Use the `fixture.tar.gz` hash printed in the original, out-of-band verified
    trusted gate bundle's `SHA256SUMS`, **not** the outer bundle hash or a
    hash computed from the guest copy under test. Serve only the newly staged
-   `r.tgz` on the Hyper-V guest-facing address.
+   `r2.tgz` on the Hyper-V guest-facing address.
 2. In the **same** Ubuntu guest, confirm no host shares, Enhanced Session
-   off, no previous runner setup and no collection activity. Download `r.tgz`
+   off and no collection activity. Download `r2.tgz`
    and compare its full SHA-256 with the value reported on the host. Extract
    it in a new private directory **only after** the hashes match. As the
    original guest administrator, from that directory:
    ```sh
    bash start.sh prepare
    ```
+   On the original guest, preparation stopped because the sudo listing
+   command returned success while listing a denial, as reported by the owner.
+   Do not run `prepare` again there. After review, use `bash start.sh resume`
+   once, while online. It verifies the original failed evidence and
+   unchanged phase, then repeats the read-only access checks with the fixed
+   policy interpretation. It does not recreate accounts, change sudo policy,
+   or rerun a workload. Any other preparation failure is still a stop.
 3. On prepare success, set the VM's Hyper-V network adapter to **Not connected**
    in the host settings. Keep it disconnected and use the basic VM console:
    ```sh
@@ -45,7 +52,9 @@ The original gate logs and phase file are not modified.
   differ, the runner socket and user service belong to `runner`, and its
   daemon reports rootless mode and its own data directory. The operator can
   read the known gate marker; the runner must get a permission error when
-  connecting to the privileged socket or accessing the operator home.
+  connecting to the privileged socket or accessing the operator home. The
+  full sudo policy listing must explicitly deny `runner`, and a separate
+  command-specific listing must be denied. Neither listing runs a command.
 - Preparation pulls the exact pinned image into the rootless store while
   online. It must resolve to the same image ID in both stores. Preparation
   also records successful DNS and HTTPS probes as `runner`. After

@@ -15,7 +15,9 @@ import json
 import re
 from pathlib import Path
 
-MODELS = {"claude": "claude-agent/sonnet", "openai": "openai/gpt-6.3-astra"}
+# OpenCode 2.3.2 limits ChatGPT-subscription models to a fixed list ending at gpt-6.2
+# (packages/core/src/plugin/provider/chatgpt.ts, fallbackModels), so gpt-6.3-astra cannot be used.
+MODELS = {"claude": "claude-agent/sonnet", "openai": "openai/gpt-6.2-astra"}
 PROVIDER = {"claude": "claude-agent", "openai": "openai"}
 PROMPTS = {
     "practice": "In one short sentence: what does a database transaction guarantee?",
@@ -59,8 +61,15 @@ case "$status" in
   *) echo "STOP: server did not reject an unauthenticated request" >&2; exit 93 ;;
 esac
 U="http://127.0.0.1:$P"
-opencode models --server "$U" </dev/null >"$OUT/models.txt" 2>"$OUT/models.stderr" || exit 95
-grep -qxF "$MODEL" "$OUT/models.txt" || { echo "STOP: $MODEL is not offered; no message sent" >&2; exit 94; }
+# claude-agent fills its model list from a background probe of `claude` that sends no prompt
+# (claude-agent/provider.ts, probe.ts), so wait up to two minutes for the model to appear.
+offered=
+for i in $(seq 1 40); do
+  opencode models --server "$U" </dev/null >"$OUT/models.txt" 2>"$OUT/models.stderr" || exit 95
+  if grep -qxF "$MODEL" "$OUT/models.txt"; then offered=1; break; fi
+  sleep 3
+done
+[ -n "$offered" ] || { echo "STOP: $MODEL is not offered; no message sent" >&2; exit 94; }
 echo "model offered; sending one message" >&2
 timeout 600 opencode run --server "$U" -m "$MODEL" --agent arm-c-text --format json --title "$TITLE" "$PROMPT" \
   </dev/null >"$OUT/run.jsonl" 2>"$OUT/run.stderr"

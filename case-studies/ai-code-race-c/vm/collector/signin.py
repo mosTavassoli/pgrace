@@ -75,8 +75,9 @@ HOSTS = {
     # Model traffic plus token refresh only.
     "claude-practice": ("api.anthropic.com", "platform.claude.com"),
     "claude-bait": ("api.anthropic.com", "platform.claude.com"),
-    "openai-practice": ("chatgpt.com", "auth.openai.com"),
-    "openai-bait": ("chatgpt.com", "auth.openai.com"),
+    # OpenCode 2.3.2 sends ChatGPT-subscription requests to https://api.openai.com/v1 (chatgpt.ts `resource`).
+    "openai-practice": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
+    "openai-bait": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
 }
 COMMON_ENV = {
     "PATH": f"{BIN}:/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TERM": "xterm-256color",

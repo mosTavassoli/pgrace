@@ -13,7 +13,7 @@ $pins = @{
     'claude' = 'f390eaa0814e6a1bff74cbb47acb74cb9c89d30ced809fe0af5af00c7bfe8ebb'
     'opencode-linux-x64.tar.gz' = '563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0'
 }
-$scripts = @('install_tools.py', 'signin.py', 'render_egress.py')
+$scripts = @('install_tools.py', 'signin.py', 'render_egress.py', 'update-signin.sh')
 $assets = @('claude', 'opencode-linux-x64.tar.gz', 'manifest.json', 'manifest.json.sig', 'claude-code.asc')
 $downloads = (Resolve-Path -LiteralPath $ToolDownloads).Path
 foreach ($name in $pins.Keys) {

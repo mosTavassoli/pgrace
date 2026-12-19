@@ -40,35 +40,54 @@ S = load_signin()
 
 PKCE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 Q = f"response_type=code&client_id=app_123&code_challenge={PKCE}&code_challenge_method=S256&state=st4te_value"
+CLAUDE_REDIRECT = "redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback"
+OPENAI_REDIRECT = "redirect_uri=http%3A%2F%2F127.0.0.1%3A41234%2Fauth%2Fcallback"
+# Shapes as built by the pinned clients (Claude Code 2.1.330 UTs(); OpenCode v2.3.2 authorizeURL()).
+CLAUDE = f"https://claude.com/cai/oauth/authorize?code=true&{Q}&{CLAUDE_REDIRECT}&scope=user%3Ainference"
+OPENAI = (f"https://auth.openai.com/api/accounts/authorize?{Q}&{OPENAI_REDIRECT}&agent_name_hint=OpenCode"
+          "&scope=openid+profile&resource=https%3A%2F%2Fapi.openai.com%2Fv1&nonce=n0nce")
 
 
 class LinkTest(unittest.TestCase):
-    def test_accepts_exact_provider_authorize_links(self):
-        for step, url in (
-            ("claude-login", f"https://claude.ai/oauth/authorize?code=true&{Q}"),
-            ("claude-login", f"https://claude.com/cai/oauth/authorize?{Q}&scope=user%3Ainference"),
-            ("openai-login", f"https://auth.openai.com/oauth/authorize?{Q}&redirect_uri=http%3A%2F%2F127.0.0.1"),
-        ):
-            with self.subTest(url=url):
-                self.assertTrue(S.approved_link(step, url))
+    def test_accepts_the_pinned_clients_real_link_shapes(self):
+        self.assertTrue(S.approved_link("claude-login", CLAUDE))
+        self.assertTrue(S.approved_link("openai-login", OPENAI))
+        # Printed by the real Claude Code 2.1.330 in the WSL test bed (token shape, not a real token).
+        self.assertTrue(S.approved_link("claude-login", "https://claude.ai/oauth/authorize?" + PKCE))
 
-    def test_rejects_other_origins_schemes_ports_userinfo_and_steps(self):
+    def test_short_claude_link_is_exact(self):
+        for url in ("https://claude.ai/oauth/authorize?" + PKCE + "&x=1",
+                    "https://claude.ai/oauth/authorize?short",
+                    "https://claude.ai.evil.com/oauth/authorize?" + PKCE,
+                    "https://claude.ai/oauth/authorize?" + PKCE + "#frag",
+                    "http://claude.ai/oauth/authorize?" + PKCE):
+            with self.subTest(url=url):
+                self.assertFalse(S.approved_link("claude-login", url))
+        self.assertFalse(S.approved_link("openai-login", "https://claude.ai/oauth/authorize?" + PKCE))
+
+    def test_rejects_console_login_localhost_redirect_and_other_origins(self):
         for step, url in (
-            ("claude-login", f"https://claude.ai.evil.com/oauth/authorize?{Q}"),
-            ("claude-login", f"http://claude.ai/oauth/authorize?{Q}"),
-            ("claude-login", f"https://claude.ai/login?{Q}"),
-            ("claude-login", f"https://user@claude.ai/oauth/authorize?{Q}"),
-            ("claude-login", f"https://claude.ai:443/oauth/authorize?{Q}"),
-            ("claude-login", f"https://claude.ai:abc/oauth/authorize?{Q}"),
-            ("openai-login", f"https://claude.ai/oauth/authorize?{Q}"),
-            ("openai-login", f"https://auth.openai.com:8443/oauth/authorize?{Q}"),
-            ("claude-connect", f"https://claude.ai/oauth/authorize?{Q}"),
+            # Claude Console (API) login and the automatic localhost redirect are never offered.
+            ("claude-login", CLAUDE.replace("https://claude.com/cai/", "https://platform.claude.com/")),
+            ("claude-login", CLAUDE.replace(CLAUDE_REDIRECT, "redirect_uri=http%3A%2F%2Flocalhost%3A5555%2Fcallback")),
+            ("claude-login", CLAUDE.replace("claude.com", "claude.com.evil.com", 1)),
+            ("claude-login", CLAUDE.replace("https://", "http://", 1)),
+            ("claude-login", CLAUDE.replace("https://claude.com", "https://user@claude.com", 1)),
+            ("claude-login", CLAUDE.replace("https://claude.com", "https://claude.com:443", 1)),
+            ("claude-login", CLAUDE.replace("https://claude.com", "https://claude.com:abc", 1)),
+            ("claude-login", CLAUDE.replace("/cai/oauth/authorize", "/oauth/authorize")),
+            ("openai-login", OPENAI.replace("/api/accounts/authorize", "/oauth/authorize")),
+            ("openai-login", OPENAI.replace("auth.openai.com", "auth.openai.com:8443", 1)),
+            ("openai-login", OPENAI.replace(OPENAI_REDIRECT, "redirect_uri=https%3A%2F%2Fevil.com%2Fauth%2Fcallback")),
+            ("openai-login", CLAUDE),
+            ("claude-login", OPENAI),
+            ("claude-connect", CLAUDE),
         ):
             with self.subTest(url=url):
                 self.assertFalse(S.approved_link(step, url))
 
     def test_rejects_missing_empty_or_duplicate_pkce_parameters(self):
-        base = "https://auth.openai.com/oauth/authorize?"
+        base = f"https://auth.openai.com/api/accounts/authorize?{OPENAI_REDIRECT}&"
         for query in (
             Q.replace(f"code_challenge={PKCE}&", ""),
             Q.replace(PKCE, ""),

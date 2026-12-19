@@ -121,11 +121,25 @@ DRY_RUN = (
 )
 URL = re.compile(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+")
 # Exact authorization origins per step; any other link is never offered to the owner.
-LINK_ORIGINS = {"claude-login": {"claude.ai", "claude.com"}, "openai-login": {"auth.openai.com"}}
+# Exact authorization links, read from the pinned clients (the first guest rehearsal showed no link
+# while these were guessed):
+# - OpenCode v2.3.2 chatgpt.ts authorizeURL(): https://auth.openai.com/api/accounts/authorize, with
+#   redirect_uri http://127.0.0.1:<port>/auth/callback (the owner pastes that address back).
+# - Claude Code 2.1.330 binary: CLAUDE_AI_AUTHORIZE_URL https://claude.com/cai/oauth/authorize (subscription).
+#   The Console/API login (https://platform.claude.com/oauth/authorize) is never offered. Only the manual
+#   redirect https://platform.claude.com/oauth/code/callback, which shows the owner a code, is accepted.
+LINK_ORIGINS = {"claude-login": {"claude.com"}, "openai-login": {"auth.openai.com"}}
+LINK_PATHS = {"claude-login": ("/cai/oauth/authorize",), "openai-login": ("/api/accounts/authorize",)}
+LINK_REDIRECTS = {"claude-login": r"https://platform\.claude\.com/oauth/code/callback",
+                  "openai-login": r"http://127\.0\.0\.1:\d{2,5}/auth/callback"}
 TERMINAL_KEYS = {b"\r", b"\x03", b"\x1b[A", b"\x1b[B", b"\x1bOA", b"\x1bOB"}  # Enter, Ctrl+C, Up, Down
 
 
 def approved_link(step, url):
+    # Claude Code 2.1.330 printed this short subscription link when run offline in the WSL test bed:
+    # https://claude.ai/oauth/authorize?<one opaque base64url token>. Accept exactly that shape too.
+    if step == "claude-login" and re.fullmatch(r"https://claude\.ai/oauth/authorize\?[A-Za-z0-9_-]{32,128}", url):
+        return True
     try:
         u = urllib.parse.urlsplit(url)
         port = u.port
@@ -139,9 +153,10 @@ def approved_link(step, url):
 
     return (u.scheme == "https" and u.hostname in LINK_ORIGINS.get(step, ()) and port is None
             and u.username is None and u.password is None and u.netloc == u.hostname and not u.fragment
-            and u.path.endswith("/oauth/authorize")
+            and u.path in LINK_PATHS.get(step, ())
             and one("client_id", r"[A-Za-z0-9._-]{1,200}") and one("response_type", r"code")
             and one("code_challenge", r"[A-Za-z0-9_-]{43,128}") and one("code_challenge_method", r"S256")
+            and one("redirect_uri", LINK_REDIRECTS.get(step, r"(?!)"))
             and one("state", r"[A-Za-z0-9._~-]{8,512}"))
 
 

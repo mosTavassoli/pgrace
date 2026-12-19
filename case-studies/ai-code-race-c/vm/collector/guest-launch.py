@@ -64,10 +64,7 @@ def verify_masks(original):
         inside = mount_at(path)
         guard.need(inside is not None and (original[path] is None or inside[:3] != original[path][:3]),
                    f"no independent mask mount at {path}")
-        if path == "/run":
-            guard.need(inside[2] == "tmpfs" and "ro" in inside[3].split(","), "/run mask not read-only tmpfs")
-        else:
-            guard.need(inside[1].endswith("/inaccessible/dir"), f"unexpected inaccessible mount at {path}")
+        guard.need(inside[1].endswith("/inaccessible/dir"), f"unexpected inaccessible mount at {path}")
         print(f"PASS verified mask mount at {path}", flush=True)
 
 
@@ -103,8 +100,10 @@ def inside(mode, paths):
         else:
             guard.need(not os.path.lexists(path), f"unexpected broker present: {path}")
             print(f"NOT EXERCISED {path}: absent from host broker inventory", flush=True)
+    # Host-side absence of the runner runtime is proven in launch(); inside,
+    # all of /run is masked, so only a permission denial is acceptable here.
     for path in (runner_runtime / "docker.sock", runner_runtime / "bus"):
-        must_fail(str(path), lambda: connect_unix(path), intentionally_absent=True)
+        must_fail(str(path), lambda: connect_unix(path))
     if mode == "browser":
         profile = Path("browser-profile").absolute()
         profile.mkdir(mode=0o700)
@@ -175,8 +174,12 @@ def launch(mode, evidence_dir):
                                "sockets": live})
     if mode == "browser":
         verify_tree(STAGE)
-    WORK.mkdir(mode=0o711)
-    WORK.chmod(0o711)
+    # A previous failed launch leaves WORK and its private run directory in
+    # place as evidence. Reuse only a root-owned 0711 directory; every run
+    # still gets a fresh mkdtemp child below.
+    if not os.path.lexists(WORK):
+        WORK.mkdir(mode=0o711)
+        WORK.chmod(0o711)
     wstat = WORK.lstat()
     guard.need(stat.S_ISDIR(wstat.st_mode) and wstat.st_uid == 0 and stat.S_IMODE(wstat.st_mode) == 0o711,
                "work parent must be root-owned 0711")
@@ -200,7 +203,10 @@ def launch(mode, evidence_dir):
         f"--working-directory={work}",
         "-p", "NoNewPrivileges=yes", "-p", "CapabilityBoundingSet=", "-p", "ProtectSystem=strict",
         "-p", "ProtectHome=yes", "-p", "PrivateTmp=yes", "-p", "PrivateDevices=yes",
-        "-p", "PrivateNetwork=yes", "-p", "TemporaryFileSystem=/run:ro",
+        # Jammy (systemd 249): with PrivateDevices/ProtectProc, the implied API
+        # mounts replace TemporaryFileSystem=/run with a read-only bind of the
+        # host /run (observed in the guest, Dec 19). Mask /run entirely instead.
+        "-p", "PrivateNetwork=yes", "-p", "InaccessiblePaths=/run",
         "-p", "InaccessiblePaths=/var/lib/armc", "-p", f"ReadWritePaths={work}",
         "-p", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
         "-p", "ProtectProc=invisible", "-p", "KillMode=control-group", "-p", "RuntimeMaxSec=55",

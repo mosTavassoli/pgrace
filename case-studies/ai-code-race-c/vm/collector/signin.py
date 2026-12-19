@@ -89,7 +89,9 @@ for i in $(seq 1 120); do
 done
 [ -n "$ready" ] || { echo "STOP: server not ready after 30 s" >&2; exit 92; }
 exec 3<>"/dev/tcp/127.0.0.1/$P"
-printf 'GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
+# `/` is the public web app; API routes such as /api/info sit behind the password (v2.3.2
+# packages/protocol/src/groups/server.ts, packages/server/src/middleware/authorization.ts).
+printf 'GET /api/info HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
 IFS= read -r status <&3 || status=
 exec 3<&- 3>&-
 case "$status" in

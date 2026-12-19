@@ -429,6 +429,18 @@ print(json.dumps(out, sort_keys=True))
 """
 
 
+def drop_counters():
+    chain = guard.run("nft", "list", "chain", "inet", TABLE, "collector_output").stdout
+    found = {}
+    for rule, pattern in (("loopback", r'oifname "lo" counter packets (\d+) bytes \d+ drop'),
+                          ("blocked", r"ip daddr @blocked_v4 counter packets (\d+) bytes \d+ drop"),
+                          ("final", r"(?m)^\s*counter packets (\d+) bytes \d+ drop\s*$")):
+        m = re.findall(pattern, chain)
+        guard.need(len(m) == 1, f"cannot read the {rule} drop counter")
+        found[rule] = int(m[0])
+    return found
+
+
 def root_reachable(ip, port):
     with socket.socket() as s:
         s.settimeout(6)
@@ -440,9 +452,11 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
     unit: the allowed IP must connect, and every denial must be EPERM/EACCES from the unit's own
     filters, never a timeout or a refused connection."""
     guard.need(root_reachable("1.1.1.1", 443) == 0, "positive control: root cannot reach 1.1.1.1:443")
-    guard.need(root_reachable(gateway, 8020) in (0, 111), "positive control: host gateway unreachable by root")
     guard.need(bool(socket.getaddrinfo("example.com", 443, socket.AF_INET)), "positive control: root DNS failed")
-    print("PASS root positive controls: public IP, host gateway and DNS reachable outside the unit", flush=True)
+    # The host gateway may silently ignore a closed port, so its denial is attributed by the
+    # blocked_v4 drop counter below rather than by a root positive control.
+    print("PASS root positive controls: public IP and DNS reachable outside the unit", flush=True)
+    before = drop_counters()
     cmd = ["/usr/bin/python3", "-I", "-B", "-c", ONLINE_PROBE, sha256(hosts), allow[0], gateway]
     p = subprocess.run(unit_command(f"armc-probe-{secrets.token_hex(6)}", slot, cmd, hosts, allow),
                        env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
@@ -451,10 +465,17 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
     guard.need(r["uid"] == collector.pw_uid and r["nonewprivs"] and r["capeff_zero"], "probe identity/privileges")
     guard.need(r["hosts_match"], "unit does not see the pinned /etc/hosts")
     guard.need(r["allowed_443"] == 0, f"positive control failed: allowed destination unreachable ({r['allowed_443']})")
+    # A dropped TCP SYN surfaces as a timeout (EAGAIN/ETIMEDOUT), not EPERM, so the error code alone
+    # is not proof (seen in the guest and in WSL). Attribution comes from the collector chain's own
+    # drop counters: each denied probe must raise the counter of the rule that should drop it, and
+    # nothing else runs as collector meanwhile.
+    after = drop_counters()
     for key in ("other_public_443", "host_gateway"):
-        # The unit's IPAddressDeny (cgroup BPF) rejects connect() with EPERM; anything else is not proof.
-        guard.need(r[key] == 1, f"{key} not denied by the unit filter (errno {r[key]})")
-    guard.need(r["dns_errno"] in (1, -2, -3), f"DNS not blocked by the filter (result {r['dns_errno']})")
+        guard.need(r[key] in (1, 11, 110), f"{key} was not denied (errno {r[key]})")
+    guard.need(r["dns_errno"] in (1, -2, -3), f"DNS was not blocked (result {r['dns_errno']})")
+    for rule, why in (("final", "1.1.1.1:443"), ("blocked", "host gateway"), ("loopback", "DNS to 127.0.0.1:53")):
+        guard.need(after[rule] > before[rule], f"no {rule} drop counted for {why}: firewall attribution missing")
+    print(f"PASS firewall attribution: drop counters rose {before} -> {after}", flush=True)
     guard.need(r["run_masked"] == 13 and r["docker_sock"] == 13, "/run or docker socket not masked")
     print("PASS online unit: allowed IP reachable; other public IP, host gateway, DNS, /run, Docker denied",
           flush=True)

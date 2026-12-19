@@ -48,6 +48,10 @@ TOOLS = {
     "claude": "f390eaa0814e6a1bff74cbb47acb74cb9c89d30ced809fe0af5af00c7bfe8ebb",
     "opencode": "e6543f6e5c39c40971ba38afd1819ac852c29ac735b5a89065d3d148d47f27ad",
 }
+# Pinned models.dev catalog (fetched on the host 2026-12-19). The VM has no route to models.dev, and
+# without a catalog OpenCode 2.3.2 offers no claude-agent or ChatGPT models (seen in claude-02).
+MODELS_FILE = Path("/opt/armc-collector/review/models.json")
+MODELS_SHA = "69e8f7b54cd0591fbe413f15e2fd8be15350fae22a7b734839d79821d60398cb"
 ROOT = Path("/var/lib/armc-collector")
 SLOTS = ROOT / "slots"
 STATE = ROOT / "slot-state"
@@ -78,6 +82,7 @@ COMMON_ENV = {
     "BROWSER": "/bin/false", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false", "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
     "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_CLAUDE_PATH": str(BIN / "claude"),
+    "OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_MODELS_PATH": str(MODELS_FILE),
 }
 FORBIDDEN_ENV = re.compile(r"(API_KEY|AUTH_TOKEN|BASE_URL|PROXY)", re.I)
 
@@ -214,6 +219,9 @@ def check_tools():
     h = helper.lstat()
     guard.need(helper.parent == guard.STAGE and stat.S_ISREG(h.st_mode) and h.st_uid == 0 and not h.st_mode & 0o022,
                "practice.py must be the staged root-owned copy")
+    m = MODELS_FILE.lstat()
+    guard.need(stat.S_ISREG(m.st_mode) and m.st_uid == 0 and not m.st_mode & 0o022 and sha256(MODELS_FILE) == MODELS_SHA,
+               "models.json must be the pinned root-owned catalog")
     print("PASS pinned claude and opencode binaries and staged helper", flush=True)
 
 

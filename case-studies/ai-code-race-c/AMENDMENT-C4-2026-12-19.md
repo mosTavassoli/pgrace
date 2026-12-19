@@ -37,8 +37,16 @@ every one of the fresh per-slot sign-ins.
    authorization URL (not secret) and a single-use authorization code or
    redirect. Both providers' flows use PKCE: the code is useless without
    the verifier, which never leaves the collector unit. Astra asked for
-   confidential, authenticated transport. We chose the host-only source
-   check and token instead, and record that choice here.
+   confidential, authenticated transport. It noted that PKCE does not
+   authenticate the page or protect the link's integrity. The only parties on
+   that switch are the owner's own host and this VM, so an attacker able to
+   alter the page would already control the host. The helper offers only links
+   on the exact provider authorization origins (`claude.ai`/`claude.com`,
+   `auth.openai.com`). The owner confirms the address bar and the provider's
+   own consent screen before signing in. The page accepts one reply of the
+   expected shape per step. **The owner chose plain HTTP on 19 December with
+   this residual risk disclosed. Astra's objection stands and is recorded
+   here.**
 4. **No DNS for the collector.** For each online step the operator
    resolves a fixed list of names, the unit sees only a pinned `/etc/hosts`,
    and both the collector nftables phase and the unit's own IP filter allow

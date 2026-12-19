@@ -118,6 +118,41 @@ DRY_RUN = (
     lambda port: opencode(port, "auth", "list"),
 )
 URL = re.compile(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+")
+# Exact authorization origins per step; any other link is never offered to the owner.
+LINK_ORIGINS = {"claude-login": {"claude.ai", "claude.com"}, "openai-login": {"auth.openai.com"}}
+TERMINAL_KEYS = {b"\r", b"\x03", b"\x1b[A", b"\x1b[B", b"\x1bOA", b"\x1bOB"}  # Enter, Ctrl+C, Up, Down
+
+
+def approved_link(step, url):
+    try:
+        u = urllib.parse.urlsplit(url)
+        port = u.port
+        q = urllib.parse.parse_qs(u.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return False
+
+    def one(key, pattern):
+        values = q.get(key, [])
+        return len(values) == 1 and re.fullmatch(pattern, values[0]) is not None
+
+    return (u.scheme == "https" and u.hostname in LINK_ORIGINS.get(step, ()) and port is None
+            and u.username is None and u.password is None and u.netloc == u.hostname and not u.fragment
+            and u.path.endswith("/oauth/authorize")
+            and one("client_id", r"[A-Za-z0-9._-]{1,200}") and one("response_type", r"code")
+            and one("code_challenge", r"[A-Za-z0-9_-]{43,128}") and one("code_challenge_method", r"S256")
+            and one("state", r"[A-Za-z0-9._~-]{8,512}"))
+
+
+def valid_reply(step, text):
+    """The one line the owner may send back: Claude's code, or ChatGPT's loopback redirect address."""
+    if step == "claude-login":
+        return re.fullmatch(r"[A-Za-z0-9_-]{16,512}(#[A-Za-z0-9_-]{8,512})?", text) is not None
+    if step == "openai-login":
+        u = urllib.parse.urlsplit(text)
+        q = urllib.parse.parse_qs(u.query)
+        return (u.scheme == "http" and u.hostname == "127.0.0.1" and u.path == "/auth/callback"
+                and len(q.get("code", [])) == 1 and len(q.get("state", [])) == 1)
+    return False
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 
 
@@ -338,7 +373,11 @@ def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False):
         "-p", f"ReadWritePaths={slot}", *network,
         "-p", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
         "-p", "ProtectProc=invisible", "-p", "KillMode=control-group", "-p", "RuntimeMaxSec=900",
-        "-p", "UMask=0077", "/usr/bin/env", "-i", *(f"{k}={v}" for k, v in sorted(env.items())), *command,
+        # systemd expands $VAR/${VAR} in the command line (systemd 249 has no opt-out), so every
+        # literal $ must be written as $$. Found by the guest dry run on 19 December.
+        "-p", "UMask=0077", "/usr/bin/env", "-i",
+        *(f"{k}={v}".replace("$", "$$") for k, v in sorted(env.items())),
+        *(part.replace("$", "$$") for part in command),
     ]
 
 
@@ -355,6 +394,22 @@ def denied(fn):
     except OSError as e:
         return e.errno
     return 0
+def dns():
+    # No resolv.conf is visible, so glibc falls back to 127.0.0.1:53, which both filters drop.
+    # Prove the drop directly with a UDP send to that fallback, then confirm the lookup fails.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.sendto(b"\0" * 12, ("127.0.0.1", 53))
+        except OSError as e:
+            if e.errno != errno.EPERM:
+                return e.errno
+        else:
+            return 0
+    try:
+        socket.getaddrinfo("example.com", 443)
+    except socket.gaierror as e:
+        return e.errno
+    return 0
 status = open("/proc/self/status").read()
 out = dict(
     uid=os.getuid(),
@@ -364,7 +419,7 @@ out = dict(
     allowed_443=connect(good_ip, 443),
     other_public_443=connect("1.1.1.1", 443),
     host_gateway=connect(gateway, 8020),
-    dns_blocked=denied(lambda: socket.getaddrinfo("example.com", 443)) != 0,
+    dns_errno=dns(),
     run_masked=denied(lambda: os.listdir("/run")),
     docker_sock=denied(lambda: socket.socket(socket.AF_UNIX).connect("/var/run/docker.sock")),
 )
@@ -372,8 +427,20 @@ print(json.dumps(out, sort_keys=True))
 """
 
 
+def root_reachable(ip, port):
+    with socket.socket() as s:
+        s.settimeout(6)
+        return s.connect_ex((ip, port))
+
+
 def prove_online_unit(slot, collector, hosts, allow, gateway):
-    """Positive control first, then denials, in a unit with the exact online properties."""
+    """Root positive controls outside the unit, then the same targets from inside the exact online
+    unit: the allowed IP must connect, and every denial must be EPERM/EACCES from the unit's own
+    filters, never a timeout or a refused connection."""
+    guard.need(root_reachable("1.1.1.1", 443) == 0, "positive control: root cannot reach 1.1.1.1:443")
+    guard.need(root_reachable(gateway, 8020) in (0, 111), "positive control: host gateway unreachable by root")
+    guard.need(bool(socket.getaddrinfo("example.com", 443, socket.AF_INET)), "positive control: root DNS failed")
+    print("PASS root positive controls: public IP, host gateway and DNS reachable outside the unit", flush=True)
     cmd = ["/usr/bin/python3", "-I", "-B", "-c", ONLINE_PROBE, sha256(hosts), allow[0], gateway]
     p = subprocess.run(unit_command(f"armc-probe-{secrets.token_hex(6)}", slot, cmd, hosts, allow),
                        env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
@@ -383,8 +450,9 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
     guard.need(r["hosts_match"], "unit does not see the pinned /etc/hosts")
     guard.need(r["allowed_443"] == 0, f"positive control failed: allowed destination unreachable ({r['allowed_443']})")
     for key in ("other_public_443", "host_gateway"):
-        guard.need(r[key] in (1, 13, 110, 11), f"{key} not denied ({r[key]})")  # EPERM/EACCES/ETIMEDOUT/EAGAIN
-    guard.need(r["dns_blocked"], "DNS lookup was not blocked")
+        # The unit's IPAddressDeny (cgroup BPF) rejects connect() with EPERM; anything else is not proof.
+        guard.need(r[key] == 1, f"{key} not denied by the unit filter (errno {r[key]})")
+    guard.need(r["dns_errno"] in (1, -2, -3), f"DNS not blocked by the filter (result {r['dns_errno']})")
     guard.need(r["run_masked"] == 13 and r["docker_sock"] == 13, "/run or docker socket not masked")
     print("PASS online unit: allowed IP reachable; other public IP, host gateway, DNS, /run, Docker denied",
           flush=True)
@@ -392,7 +460,7 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
 
 # --- mailbox: host-only, token-guarded, served by an unprivileged child ------------------------------
 
-def mailbox_child(sock, token, host_ip, from_parent, to_parent):
+def mailbox_child(sock, token, host_ip, from_parent, to_parent, step):
     nobody = pwd.getpwnam("nobody")
     os.setgroups([])
     os.setgid(grp.getgrnam("nogroup").gr_gid)
@@ -437,8 +505,11 @@ def mailbox_child(sock, token, host_ip, from_parent, to_parent):
                 self.send_error(413)
                 return
             text = urllib.parse.parse_qs(self.rfile.read(n).decode("ascii", "replace")).get("t", [""])[0].strip()
-            if not text or len(text) > 4096 or not all(32 < ord(c) < 127 for c in text):
-                self.send_error(400, "one line of printable ASCII without spaces")
+            if state["sent"]:
+                self.send_error(409, "already sent once; this sign-in step accepts one reply")
+                return
+            if not text or len(text) > 4096 or not all(32 < ord(c) < 127 for c in text) or not valid_reply(step, text):
+                self.send_error(400, "not the expected code or redirect address for this step")
                 return
             os.write(to_parent, text.encode("ascii") + b"\n")
             state["sent"] += 1
@@ -473,7 +544,9 @@ def mailbox_child(sock, token, host_ip, from_parent, to_parent):
             server.handle_request()
 
 
-def relay(command, address, host_ip, events):
+def relay(command, address, host_ip, events, step):
+    # Raw pty output (which may echo a pasted code) must only ever reach the owner's live terminal.
+    guard.need(all(os.isatty(fd) for fd in (0, 1, 2)), "online steps need an interactive terminal; no redirection")
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind((address, 8020))
@@ -490,7 +563,7 @@ def relay(command, address, host_ip, events):
             null = os.open("/dev/null", os.O_RDWR)
             for fd in (0, 1, 2):
                 os.dup2(null, fd)
-            mailbox_child(sock, token, host_ip, c_read, c_write)
+            mailbox_child(sock, token, host_ip, c_read, c_write, step)
         finally:
             os._exit(1)
     sock.close()
@@ -519,7 +592,7 @@ def relay(command, address, host_ip, events):
                 os.write(1, data)
                 screen = (screen + ANSI.sub("", data.decode("utf-8", "replace")))[-8000:]
                 for u in URL.findall(screen):
-                    if u not in urls and ("oauth" in u or "authorize" in u):
+                    if u not in urls and approved_link(step, u):
                         urls.add(u)
                         os.write(p_write, f"U {u}\n".encode("ascii", "replace"))
                 status = ("The VM is waiting for the code or browser address"
@@ -529,14 +602,22 @@ def relay(command, address, host_ip, events):
                     os.write(p_write, f"S {status}\n".encode())
                     last_status = status
             if 0 in ready:
+                # The keyboard may only navigate and confirm. Any credential text must come through
+                # the validated mailbox path, so typed or pasted text is dropped here.
                 data = os.read(0, 1024)
-                if data:
+                if data in TERMINAL_KEYS:
                     os.write(master, data)
+                elif data:
+                    os.write(1, b"\r\n[ignored: use Enter, Up/Down or Ctrl+C here; send codes via the mailbox]\r\n")
             if p_read in ready:
                 line = os.read(p_read, 8192)
-                if line:
-                    sent += 1
-                    os.write(master, line.rstrip(b"\n") + b"\r")
+                if not line:
+                    guard.need(False, "mailbox process ended unexpectedly")
+                text = line.rstrip(b"\n").decode("ascii", "replace")
+                # Re-check in the privileged parent: one reply, of the expected shape, per step.
+                guard.need(sent == 0 and "\n" not in text and valid_reply(step, text), "unexpected mailbox reply")
+                sent += 1
+                os.write(master, text.encode("ascii") + b"\r")
     finally:
         if old:
             termios.tcsetattr(0, termios.TCSADRAIN, old)
@@ -628,16 +709,38 @@ def main():
             verify_signin_rules(allow, port)
             prove_online_unit(slot, collector, hosts, allow, gateway)
             code = relay(unit_command(unit, slot, COMMANDS[mode](port), hosts, allow, pty_mode=True),
-                         address, gateway, events)
+                         address, gateway, events, mode)
         finally:
-            subprocess.run(["systemctl", "stop", f"{unit}.service"], env=guard.ENV, capture_output=True, timeout=30)
-            apply_nft(closed_rules)
-            seal(slot)
-            for s, h in previous.items():
-                signal.signal(s, h)
-            guard.verify(runner, collector, ranges)
-            guard.need(not guard.runner_processes(collector.pw_uid, []), "collector processes remain")
-            events.write(f"closed phase restored and verified; slot sealed; step exit {code}\n")
+            # Independent cleanup actions: each runs even if an earlier one fails. Signals are
+            # ignored for the whole cleanup so firewall restoration cannot be interrupted halfway.
+            for s in previous:
+                signal.signal(s, signal.SIG_IGN)
+            problems = []
+            for label, action in (
+                ("stop unit", lambda: guard.run("systemctl", "kill", "--signal=SIGKILL", f"{unit}.service", check=False)
+                 and guard.run("systemctl", "stop", f"{unit}.service", check=False)),
+                ("restore closed firewall", lambda: apply_nft(closed_rules)),
+                ("seal slot", lambda: seal(slot)),
+                ("verify closed phase and runner", lambda: guard.verify(runner, collector, ranges)),
+                ("no collector processes",
+                 lambda: guard.need(not guard.runner_processes(collector.pw_uid, []), "collector processes remain")),
+            ):
+                try:
+                    action()
+                except BaseException as exc:  # keep going; every action must get its chance
+                    problems.append(f"{label}: {exc}")
+            if problems:
+                # Warn first: the evidence write below could itself fail.
+                print("\r\nSTOP: cleanup could not be verified:\r\n  " + "\r\n  ".join(problems)
+                      + "\r\nDISCONNECT THE HYPER-V NETWORK ADAPTER NOW (Settings > Network Adapter > Not connected)."
+                      + "\r\nDo not reboot. Keep all logs.\r\n", flush=True)
+            try:
+                events.write(f"cleanup problems: {problems or 'none'}; step exit {code}\n")
+            finally:
+                for s, h in previous.items():
+                    signal.signal(s, h)
+            if problems:
+                raise SystemExit(3)
         guard.need(code == 0, f"{mode} exited {code}; slot marked failed; do not retry in this slot")
         del state["failed"]
         write_state(name, state)

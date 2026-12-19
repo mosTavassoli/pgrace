@@ -4,9 +4,9 @@
 # FILES: name, hash that may already be installed (or "absent"), reviewed hash on this disc.
 set -euo pipefail
 FILES="
-signin.py 8bdfe4fe45fe7f1a1fd505d312f7219cbdd3f4f3270a66b2d8d9940f72cfab9f ca0233271df31499fc653a73d6bf69e3e20971899c70da1a307eb086ede65e86
+signin.py ca0233271df31499fc653a73d6bf69e3e20971899c70da1a307eb086ede65e86 e788ac88da9a115e8c19145f4010172b8b6ff31f4cc26e36f5457c84a9624825
 practice.py absent 154aa413663889d088917db251ac0fa519496adfdb4d62c7deb9d73db5ad511b
-models.json absent 69e8f7b54cd0591fbe413f15e2fd8be15350fae22a7b734839d79821d60398cb
+models.json 69e8f7b54cd0591fbe413f15e2fd8be15350fae22a7b734839d79821d60398cb 60d31496abdfd5129c17449388a15f16f740d05eadf528a014573bad5eb0065e
 "
 DEST=/opt/armc-collector/review
 stop() { echo "STOP: $*"; exit 1; }

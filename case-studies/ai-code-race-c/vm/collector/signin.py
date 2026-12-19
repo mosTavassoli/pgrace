@@ -48,10 +48,11 @@ TOOLS = {
     "claude": "f390eaa0814e6a1bff74cbb47acb74cb9c89d30ced809fe0af5af00c7bfe8ebb",
     "opencode": "e6543f6e5c39c40971ba38afd1819ac852c29ac735b5a89065d3d148d47f27ad",
 }
-# Pinned models.dev catalog (fetched on the host 2026-12-19). The VM has no route to models.dev, and
-# without a catalog OpenCode 2.3.2 offers no claude-agent or ChatGPT models (seen in claude-02).
+# Pinned OpenCode v2 model catalog (models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,
+# fetched on the host 2026-12-19). The VM cannot fetch it; without it OpenCode 2.3.2 offered no claude-agent models and
+# only an old built-in ChatGPT list (claude-02, openai-03). The classic models.dev api.json is not this format.
 MODELS_FILE = Path("/opt/armc-collector/review/models.json")
-MODELS_SHA = "69e8f7b54cd0591fbe413f15e2fd8be15350fae22a7b734839d79821d60398cb"
+MODELS_SHA = "60d31496abdfd5129c17449388a15f16f740d05eadf528a014573bad5eb0065e"
 ROOT = Path("/var/lib/armc-collector")
 SLOTS = ROOT / "slots"
 STATE = ROOT / "slot-state"

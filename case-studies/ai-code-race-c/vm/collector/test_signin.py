@@ -1,10 +1,13 @@
-"""Host-testable parts of signin.py: link and reply validation, and systemd $-escaping."""
+"""Host-testable validation and safety checks for signin.py."""
 
+from contextlib import ExitStack
 import importlib.util
+import io
 from pathlib import Path, PurePosixPath
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 
 def load_signin():
@@ -39,6 +42,7 @@ S = load_signin()
 
 
 PKCE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+CLAUDE_SHORT = "https://claude.ai/oauth/authorize?z-" + PKCE
 Q = f"response_type=code&client_id=app_123&code_challenge={PKCE}&code_challenge_method=S256&state=st4te_value"
 CLAUDE_REDIRECT = "redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback"
 OPENAI_REDIRECT = "redirect_uri=http%3A%2F%2F127.0.0.1%3A41234%2Fauth%2Fcallback"
@@ -53,17 +57,20 @@ class LinkTest(unittest.TestCase):
         self.assertTrue(S.approved_link("claude-login", CLAUDE))
         self.assertTrue(S.approved_link("openai-login", OPENAI))
         # Printed by the real Claude Code 2.1.330 in the WSL test bed (token shape, not a real token).
-        self.assertTrue(S.approved_link("claude-login", "https://claude.ai/oauth/authorize?" + PKCE))
+        self.assertTrue(S.approved_link("claude-login", CLAUDE_SHORT))
 
     def test_short_claude_link_is_exact(self):
-        for url in ("https://claude.ai/oauth/authorize?" + PKCE + "&x=1",
-                    "https://claude.ai/oauth/authorize?short",
-                    "https://claude.ai.evil.com/oauth/authorize?" + PKCE,
-                    "https://claude.ai/oauth/authorize?" + PKCE + "#frag",
-                    "http://claude.ai/oauth/authorize?" + PKCE):
+        for url in (CLAUDE_SHORT + "&x=1",
+                    CLAUDE_SHORT[:-1],
+                    CLAUDE_SHORT + "A",
+                    CLAUDE_SHORT.replace("?z-", "?"),
+                    CLAUDE_SHORT.replace("?z-", "?x-"),
+                    CLAUDE_SHORT.replace("claude.ai/", "claude.ai.example.com/"),
+                    CLAUDE_SHORT + "#frag",
+                    CLAUDE_SHORT.replace("https://", "http://")):
             with self.subTest(url=url):
                 self.assertFalse(S.approved_link("claude-login", url))
-        self.assertFalse(S.approved_link("openai-login", "https://claude.ai/oauth/authorize?" + PKCE))
+        self.assertFalse(S.approved_link("openai-login", CLAUDE_SHORT))
 
     def test_rejects_console_login_localhost_redirect_and_other_origins(self):
         for step, url in (
@@ -120,6 +127,54 @@ class ReplyTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertFalse(S.valid_reply(step, text))
+
+
+class MailboxTest(unittest.TestCase):
+    def test_waiting_page_only_refreshes_manually(self):
+        body = S.mailbox_page({"urls": [], "status": "Starting", "sent": 0}).decode()
+        self.assertIn('<a href="">refresh this page</a>', body)
+        self.assertIn('<form method=post>', body)
+        self.assertNotIn("http-equiv", body.lower())
+        self.assertNotIn("<script", body.lower())
+
+
+class NetworkPreflightTest(unittest.TestCase):
+    def test_wrong_network_leaves_slot_unused(self):
+        for mode, name, test_online in (
+            ("claude-login", "claude-test", True),
+            ("claude-connect", "claude-test", True),
+            ("openai-login", "openai-test", True),
+            ("dry-run", "dryrun-test", False),
+        ):
+            initial_done = ["claude-login"] if mode == "claude-connect" else []
+            state = {"done": initial_done.copy()}
+            with self.subTest(mode=mode), ExitStack() as stack:
+                def mock(obj, attr, **kwargs):
+                    return stack.enter_context(patch.object(obj, attr, create=True, **kwargs))
+
+                mock(S.sys, "argv", new=["signin.py", mode, "/evidence", name])
+                mock(S.os, "geteuid", return_value=0)
+                mock(S.os, "open", return_value=123)
+                mock(S.os, "O_NOFOLLOW", new=0)
+                mock(S.os, "fchown")
+                mock(S.os, "fdopen", return_value=io.StringIO())
+                mock(S.pwd, "getpwnam", return_value=types.SimpleNamespace(pw_uid=999, pw_gid=999))
+                for attr in ("trusted_stage", "runner_ranges", "require_prepared", "verify", "boot_id"):
+                    mock(S.guard, attr)
+                mock(S.guard, "evidence_location", return_value=(PurePosixPath("/evidence"), None))
+                for attr in ("check_tools", "check_slot"):
+                    mock(S, attr)
+                mock(S, "next_step", return_value=state)
+                network = mock(S if test_online else S.guard, "online" if test_online else "disconnected",
+                               side_effect=RuntimeError("wrong network state"))
+                persist = mock(S, "write_state")
+                unseal = mock(S, "unseal")
+                with self.assertRaisesRegex(RuntimeError, "wrong network state"):
+                    S.main()
+                network.assert_called_once_with()
+                persist.assert_not_called()
+                unseal.assert_not_called()
+                self.assertEqual(state, {"done": initial_done})
 
 
 class UnitCommandTest(unittest.TestCase):

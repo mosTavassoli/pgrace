@@ -137,8 +137,9 @@ TERMINAL_KEYS = {b"\r", b"\x03", b"\x1b[A", b"\x1b[B", b"\x1bOA", b"\x1bOB"}  # 
 
 def approved_link(step, url):
     # Claude Code 2.1.330 printed this short subscription link when run offline in the WSL test bed:
-    # https://claude.ai/oauth/authorize?<one opaque base64url token>. Accept exactly that shape too.
-    if step == "claude-login" and re.fullmatch(r"https://claude\.ai/oauth/authorize\?[A-Za-z0-9_-]{32,128}", url):
+    # https://claude.ai/oauth/authorize?z-<43 base64url characters>. The prefix is not part
+    # of the 43-character payload; three fresh offline runs emitted this exact shape.
+    if step == "claude-login" and re.fullmatch(r"https://claude\.ai/oauth/authorize\?z-[A-Za-z0-9_-]{43}", url):
         return True
     try:
         u = urllib.parse.urlsplit(url)
@@ -463,9 +464,10 @@ def root_reachable(ip, port):
 
 
 def prove_online_unit(slot, collector, hosts, allow, gateway):
-    """Root positive controls outside the unit, then the same targets from inside the exact online
-    unit: the allowed IP must connect, and every denial must be EPERM/EACCES from the unit's own
-    filters, never a timeout or a refused connection."""
+    """Prove the allowed IP connects and attribute network denials to matching firewall drop counters.
+
+    Dropped TCP connections can time out instead of returning EPERM.
+    """
     guard.need(root_reachable("1.1.1.1", 443) == 0, "positive control: root cannot reach 1.1.1.1:443")
     guard.need(bool(socket.getaddrinfo("example.com", 443, socket.AF_INET)), "positive control: root DNS failed")
     # The host gateway may silently ignore a closed port, so its denial is attributed by the
@@ -498,6 +500,17 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
 
 # --- mailbox: host-only, token-guarded, served by an unprivileged child ------------------------------
 
+def mailbox_page(state):
+    links = "".join(f'<li><a href="{html.escape(u)}" target="_blank" rel="noreferrer">'
+                    f"Open sign-in link {i + 1}</a></li>" for i, u in enumerate(state["urls"][-2:]))
+    return (f"<!doctype html><meta charset=utf-8>"
+            f"<title>Arm C sign-in</title><h2>1. Sign-in link</h2><ul>{links or '<li>waiting</li>'}</ul>"
+            f'<p>If the link has not appeared, <a href="">refresh this page</a> before pasting anything.</p>'
+            f"<h2>2. Send the code or the browser address to the VM</h2><form method=post>"
+            f"<input name=t size=100 autocomplete=off><button>Send</button></form>"
+            f"<p>Status: {html.escape(state['status'])}. Sent: {state['sent']}.</p>").encode()
+
+
 def mailbox_child(sock, token, host_ip, from_parent, to_parent, step):
     nobody = pwd.getpwnam("nobody")
     os.setgroups([])
@@ -521,19 +534,12 @@ def mailbox_child(sock, token, host_ip, from_parent, to_parent, step):
         def do_GET(self):
             if not self.allowed():
                 return
-            links = "".join(f'<li><a href="{html.escape(u)}" target="_blank" rel="noreferrer">'
-                            f"Open sign-in link {i + 1}</a></li>" for i, u in enumerate(state["urls"][-2:]))
-            body = (f"<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=4>"
-                    f"<title>Arm C sign-in</title><h2>1. Sign-in link</h2><ul>{links or '<li>waiting</li>'}</ul>"
-                    f"<h2>2. Send the code or the browser address to the VM</h2><form method=post>"
-                    f"<input name=t size=100 autocomplete=off><button>Send</button></form>"
-                    f"<p>Status: {html.escape(state['status'])}. Sent: {state['sent']}.</p>").encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(mailbox_page(state))
 
         def do_POST(self):
             if not self.allowed():
@@ -702,13 +708,16 @@ def main():
             return
         slot = check_slot(name, collector)
         state = next_step(name, mode)
+        if mode == "dry-run":
+            guard.disconnected()
+        else:
+            address, gateway = online()
         # Recorded before running: a step is never attempted twice, and the slot counts as failed
         # unless this step completes. Only success clears the flag.
         state["done"].append(mode)
         state["failed"] = mode
         write_state(name, state)
         if mode == "dry-run":
-            guard.disconnected()
             unseal(slot, collector)
             try:
                 for i, make in enumerate(DRY_RUN, 1):
@@ -727,7 +736,6 @@ def main():
             write_state(name, state)
             print("PASS dry run finished. Stop for review.", flush=True)
             return
-        address, gateway = online()
         hosts, allow = resolve(mode)
         host_networks = live_host_networks()
         port = 20000 + secrets.randbelow(40000) if mode in USES_SERVER else None

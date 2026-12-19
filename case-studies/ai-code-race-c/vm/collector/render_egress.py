@@ -38,8 +38,19 @@ def nft_set(values):
     return "{ " + ", ".join(map(str, values)) + " }"
 
 
+def allowed_addresses(values, denied):
+    """Exact public IPv4 destinations resolved by the operator for one phase."""
+    addresses = sorted({IPv4Address(value) for value in values})
+    if not addresses or len(addresses) > 64:
+        raise ValueError("expected 1-64 exact IPv4 destinations")
+    for address in addresses:
+        if address == RESOLVER or any(address in net for net in denied) or not address.is_global:
+            raise ValueError(f"destination is not an allowed public address: {address}")
+    return addresses
+
+
 def render(collector, runner, runner_ranges, host_networks, phase,
-           callback=None, server_port=None, replace=False):
+           callback=None, server_port=None, replace=False, allow=None):
     collector, runner = uid(collector), uid(runner)
     if collector == runner:
         raise ValueError("collector and runner must have distinct UIDs")
@@ -57,23 +68,28 @@ def render(collector, runner, runner_ranges, host_networks, phase,
     denied = list(collapse_addresses([*map(IPv4Network, NONPUBLIC), *host]))
     if any(RESOLVER in net for net in denied):
         raise ValueError("approved resolver overlaps a blocked range")
-    if phase == "closed" and callback is None and server_port is None:
+    if phase == "closed" and callback is None and server_port is None and allow is None:
         egress = ""
-    elif (phase == "signin" and callback is not None and server_port is None
-          or phase == "slot" and server_port is not None and callback is None):
-        listener = port(callback if phase == "signin" else server_port)
-        egress = f"""\
+    elif (phase == "signin" and server_port is None and allow is not None
+          or phase == "slot" and server_port is not None and callback is None and allow is not None):
+        # No DNS for the collector: the operator resolves the reviewed names and
+        # the unit gets a pinned /etc/hosts. Only these exact IPs on TCP 443.
+        destinations = nft_set(allowed_addresses(allow, denied))
+        listener = None if phase == "signin" and callback is None else port(
+            callback if phase == "signin" else server_port)
+        loopback = "" if listener is None else f"""\
         oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 tcp dport {listener} ct direction original counter accept
         oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 tcp sport {listener} ct direction reply counter accept
+"""
+        egress = loopback + f"""\
         oifname "lo" counter drop
         ip daddr @blocked_v4 counter drop
         fib daddr type local counter drop
-        ip daddr {RESOLVER} udp dport 53 counter accept
-        ip daddr {RESOLVER} tcp dport 53 counter accept
-        meta nfproto ipv4 tcp dport 443 counter accept
+        ip daddr {destinations} tcp dport 443 counter accept
 """
     else:
-        raise ValueError("closed takes no port; signin takes callback only; slot takes server port only")
+        raise ValueError("closed takes no port or destinations; signin takes destinations and an optional "
+                         "callback; slot takes destinations and a server port")
     blocked_users = [runner, *(f"{lo}-{hi}" for lo, hi in spans)]
     # flush table alone does not reliably clear named sets on all versions.
     # Delete and recreate our own table in the SAME transaction.
@@ -113,11 +129,12 @@ def main():
     parser.add_argument("--callback")
     parser.add_argument("--server-port")
     parser.add_argument("--replace", action="store_true")
+    parser.add_argument("--allow", action="append")
     args = parser.parse_args()
     try:
         text = render(args.collector_uid, args.runner_uid, args.runner_subuid,
                       args.host_network, args.phase, args.callback, args.server_port,
-                      args.replace)
+                      args.replace, args.allow)
     except ValueError as exc:
         parser.error(str(exc))
     print(text, end="")

@@ -13,7 +13,7 @@ $pins = @{
     'claude' = 'f390eaa0814e6a1bff74cbb47acb74cb9c89d30ced809fe0af5af00c7bfe8ebb'
     'opencode-linux-x64.tar.gz' = '563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0'
 }
-$scripts = @('install_tools.py', 'signin.py', 'render_egress.py', 'update-signin.sh')
+$scripts = @('install_tools.py', 'signin.py', 'practice.py', 'render_egress.py', 'update-signin.sh')
 $assets = @('claude', 'opencode-linux-x64.tar.gz', 'manifest.json', 'manifest.json.sig', 'claude-code.asc')
 $downloads = (Resolve-Path -LiteralPath $ToolDownloads).Path
 foreach ($name in $pins.Keys) {
@@ -23,6 +23,13 @@ foreach ($name in $pins.Keys) {
 }
 foreach ($name in $scripts) {
     if ([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $name)) -contains 13) { throw "$name has CR line endings." }
+}
+# The updater pins the NEW hash of every file it installs; they must be the files on this disc.
+$updater = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'update-signin.sh'))
+if ($updater -match '@[A-Z]+@') { throw 'update-signin.sh still has hash placeholders.' }
+foreach ($m in [regex]::Matches($updater, '(?m)^([a-z_]+\.py) (?:[0-9a-f]{64}|absent) ([0-9a-f]{64})$')) {
+    $actual = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $m.Groups[1].Value) -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $m.Groups[2].Value) { throw "update-signin.sh pins a different $($m.Groups[1].Value)." }
 }
 $image = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $image.FileSystemsToCreate = 4 # UDF

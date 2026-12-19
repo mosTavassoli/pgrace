@@ -1,11 +1,13 @@
 #!/bin/bash
-# Replace only the installed sign-in helper from this disc, with the network off.
-# Usage (one line): sudo bash /media/mos/ARMC_SIGNIN/update-signin.sh
-# OLD is the helper from ISO-7; NEW is the reviewed helper on this disc.
+# Replace only the reviewed collector helper files from this disc, with the network off.
+# Usage (one line): sudo bash /mnt/s8/update-signin.sh
+# FILES: name, hash that may already be installed (or "absent"), reviewed hash on this disc.
 set -euo pipefail
-OLD=f929d7188e21b5871d242d725b324e62bb4ac1dbb4dfcc8df2cec7413a201df6
-NEW=6ee138d648971a2b1910b2360036e94b201a7516c2e6f391277f4486a89cb905
-DEST=/opt/armc-collector/review/signin.py
+FILES="
+signin.py 6ee138d648971a2b1910b2360036e94b201a7516c2e6f391277f4486a89cb905 8bdfe4fe45fe7f1a1fd505d312f7219cbdd3f4f3270a66b2d8d9940f72cfab9f
+practice.py absent 154aa413663889d088917db251ac0fa519496adfdb4d62c7deb9d73db5ad511b
+"
+DEST=/opt/armc-collector/review
 stop() { echo "STOP: $*"; exit 1; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
@@ -17,15 +19,25 @@ for dev in /sys/class/net/*; do
 done
 echo "PASS network adapter is down"
 
-[ "$(sha "$here/signin.py")" = "$NEW" ] || stop "signin.py on the disc is not the reviewed version"
-current=$(sha "$DEST")
-if [ "$current" = "$OLD" ]; then
-    install -o root -g root -m 0644 -- "$here/signin.py" "$DEST"
-elif [ "$current" != "$NEW" ]; then
-    stop "installed signin.py is neither the old nor the new reviewed version"
-fi
-[ "$(sha "$DEST")" = "$NEW" ] || stop "installed signin.py differs after copy"
-echo "PASS installed signin.py ${NEW:0:8}"
+# Check everything before changing anything.
+while read -r name old new; do
+    [ -n "$name" ] || continue
+    [ "$(sha "$here/$name")" = "$new" ] || stop "$name on the disc is not the reviewed version"
+    if [ -e "$DEST/$name" ] || [ -L "$DEST/$name" ]; then
+        [ -f "$DEST/$name" ] && [ ! -L "$DEST/$name" ] || stop "installed $name is not a regular file"
+        cur=$(sha "$DEST/$name")
+        [ "$cur" = "$old" ] || [ "$cur" = "$new" ] || stop "installed $name is neither the expected old nor the new version"
+    else
+        [ "$old" = absent ] || stop "installed $name is missing"
+    fi
+done <<< "$FILES"
+
+while read -r name old new; do
+    [ -n "$name" ] || continue
+    install -o root -g root -m 0644 -- "$here/$name" "$DEST/$name"
+    [ "$(sha "$DEST/$name")" = "$new" ] || stop "installed $name differs after copy"
+    echo "PASS installed $name ${new:0:8}"
+done <<< "$FILES"
 
 cd /
 umount -l /dev/sr0 2>/dev/null || true

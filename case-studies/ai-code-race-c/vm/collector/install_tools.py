@@ -22,7 +22,7 @@ CLAUDE_VERSION = "2.1.330"
 ANTHROPIC_FPR = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
 OPENCODE_TGZ_SHA = "563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0"
 OPENCODE_SHA = "e6543f6e5c39c40971ba38afd1819ac852c29ac735b5a89065d3d148d47f27ad"
-SCRIPTS = ("signin.py", "render_egress.py")
+SCRIPTS = ("signin.py", "practice.py", "render_egress.py")
 RENDER_PREVIOUS = "f434787dba7d5cf1e767a6d93d0d72d5ac164493dd69cd5ac8dfc43be5e0de09"
 PREVIOUS = Path("/opt/armc-collector/previous")
 

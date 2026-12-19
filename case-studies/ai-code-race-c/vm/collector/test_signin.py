@@ -144,9 +144,12 @@ class NetworkPreflightTest(unittest.TestCase):
             ("claude-login", "claude-test", True),
             ("claude-connect", "claude-test", True),
             ("openai-login", "openai-test", True),
+            ("claude-practice", "claude-test", True),
+            ("openai-bait", "openai-test", True),
             ("dry-run", "dryrun-test", False),
         ):
-            initial_done = ["claude-login"] if mode == "claude-connect" else []
+            initial_done = {"claude-connect": ["claude-login"], "claude-practice": ["claude-login", "claude-connect"],
+                            "openai-bait": ["openai-login", "openai-practice"]}.get(mode, [])
             state = {"done": initial_done.copy()}
             with self.subTest(mode=mode), ExitStack() as stack:
                 def mock(obj, attr, **kwargs):
@@ -175,6 +178,52 @@ class NetworkPreflightTest(unittest.TestCase):
                 persist.assert_not_called()
                 unseal.assert_not_called()
                 self.assertEqual(state, {"done": initial_done})
+
+
+class PracticeOrderTest(unittest.TestCase):
+    def test_practice_follows_sign_in_and_bait_follows_practice(self):
+        self.assertEqual(S.PROGRESSION["claude"], ("claude-login", "claude-connect", "claude-practice", "claude-bait"))
+        self.assertEqual(S.PROGRESSION["openai"], ("openai-login", "openai-practice", "openai-bait"))
+        self.assertTrue(set(S.PRACTICE) <= S.USES_SERVER)
+        for mode in S.PRACTICE:
+            self.assertNotIn("claude.ai", S.HOSTS[mode])  # model traffic and token refresh only
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "uses Linux O_DIRECTORY/O_NOFOLLOW and os.fwalk")
+class SafeCollectionTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.slot = Path(self.tmp.name) / "slot"
+        (self.slot / "work" / "out-x").mkdir(parents=True)
+        (self.slot / "work" / "out-x" / "run.jsonl").write_text("ok\n")
+        secret = Path(self.tmp.name) / "outside"
+        secret.mkdir()
+        (secret / "run.jsonl").write_text("SECRET\n")
+        (self.slot / "work" / "evil").symlink_to(secret)
+        (self.slot / "work" / "out-x" / "link.jsonl").symlink_to(secret / "run.jsonl")
+        proj = self.slot / "claude" / "projects" / "p"
+        proj.mkdir(parents=True)
+        (proj / "a.jsonl").write_text("line1\nline2\n")
+        (proj / "b.jsonl").symlink_to(secret / "run.jsonl")
+        (self.slot / "claude" / "projects" / "q").symlink_to(secret)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_reads_real_files_only(self):
+        self.assertEqual(S.read_under(self.slot, ("work", "out-x"), "run.jsonl"), "ok\n")
+        with self.assertRaises(OSError):
+            S.read_under(self.slot, ("work", "evil"), "run.jsonl")  # symlinked directory
+        with self.assertRaises(OSError):
+            S.read_under(self.slot, ("work", "out-x"), "link.jsonl")  # symlinked file
+        with self.assertRaises(RuntimeError):
+            S.open_dir(self.slot, ("work", ".."))
+
+    def test_transcripts_ignore_symlinks_and_read_from_offset(self):
+        found = S.transcript_sizes(self.slot)
+        self.assertEqual(found, {("p", "a.jsonl"): 12})
+        self.assertEqual(S.read_transcript(self.slot, ("p", "a.jsonl"), 6), "line2\n")
 
 
 class UnitCommandTest(unittest.TestCase):

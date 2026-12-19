@@ -4,11 +4,13 @@
   signin.py new-slot  EVIDENCE NAME     NAME = dryrun-* | claude-* | openai-*  (empty, sealed slot)
   signin.py dry-run   EVIDENCE NAME     NIC disconnected; dryrun-* slot; versions, help, server check
   signin.py STEP      EVIDENCE NAME     NIC connected; STEP = claude-login | claude-connect | openai-login
+  signin.py PRACTICE  EVIDENCE NAME     NIC connected; PRACTICE = claude-practice | claude-bait |
+                                        openai-practice | openai-bait (after the slot's sign-in)
 
 Each step runs ONE fixed command in a fresh confined unit as `collector`. Online steps switch the
-collector firewall to an exact-IP `signin` phase, re-prove confinement inside the real online unit,
-then relay the login through a pty and a host-only mailbox, and always restore `closed`.
-No prompt, model or `run` command exists here, so no model request is possible.
+collector firewall to an exact-IP phase, re-prove confinement inside the real online unit, then
+either relay the login through a pty and a host-only mailbox, or send ONE fixed harmless practice
+message (practice.py), and always restore `closed`. Study prompts never pass through this helper.
 It never reads credential stores and never logs pty output, codes or URLs.
 """
 
@@ -38,6 +40,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import guest_guard as guard
+import practice as P
 from render_egress import TABLE, render
 
 BIN = Path("/opt/armc-collector/bin")
@@ -52,7 +55,10 @@ NET = ROOT / "net"
 SLOT_DIRS = ("home", "config", "cache", "data", "state", "runtime", "tmp", "claude", "work")
 NAME = re.compile(r"(dryrun|claude|openai)-[a-z0-9][a-z0-9-]{1,24}")
 # Allowed order of steps per slot kind; each step runs at most once.
-PROGRESSION = {"dryrun": ("dry-run",), "claude": ("claude-login", "claude-connect"), "openai": ("openai-login",)}
+PROGRESSION = {"dryrun": ("dry-run",), "claude": ("claude-login", "claude-connect", "claude-practice", "claude-bait"),
+               "openai": ("openai-login", "openai-practice", "openai-bait")}
+# Practice steps: one harmless message each, never a study prompt (see practice.py).
+PRACTICE = {f"{k}-{s}": (k, s) for k in ("claude", "openai") for s in ("practice", "bait")}
 
 # Names the VM-side clients contact during sign-in. The authorize pages themselves open in the
 # owner's Windows browser. Sources: code.claude.com/docs/en/network-config; OpenCode v2.3.2
@@ -61,6 +67,11 @@ HOSTS = {
     "claude-login": ("platform.claude.com", "claude.ai", "api.anthropic.com"),
     "claude-connect": ("api.anthropic.com", "platform.claude.com"),
     "openai-login": ("auth.openai.com", "chatgpt.com"),
+    # Model traffic plus token refresh only.
+    "claude-practice": ("api.anthropic.com", "platform.claude.com"),
+    "claude-bait": ("api.anthropic.com", "platform.claude.com"),
+    "openai-practice": ("chatgpt.com", "auth.openai.com"),
+    "openai-bait": ("chatgpt.com", "auth.openai.com"),
 }
 COMMON_ENV = {
     "PATH": f"{BIN}:/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TERM": "xterm-256color",
@@ -111,7 +122,7 @@ COMMANDS = {
     "claude-connect": lambda port: opencode(port, "auth", "login", "claude-agent", "--method", "claude-login"),
     "openai-login": lambda port: opencode(port, "auth", "login", "openai", "--method", "chatgpt-token-sharing"),
 }
-USES_SERVER = {"claude-connect", "openai-login"}
+USES_SERVER = {"claude-connect", "openai-login", *PRACTICE}
 DRY_RUN = (
     lambda port: [str(BIN / "claude"), "--version"],
     lambda port: [str(BIN / "claude"), "auth", "--help"],
@@ -199,6 +210,10 @@ def check_tools():
     me = Path(__file__).absolute()
     s = me.lstat()
     guard.need(me.parent == guard.STAGE and s.st_uid == 0 and not s.st_mode & 0o022, "run the staged signin.py")
+    helper = Path(P.__file__).absolute()
+    h = helper.lstat()
+    guard.need(helper.parent == guard.STAGE and stat.S_ISREG(h.st_mode) and h.st_uid == 0 and not h.st_mode & 0o022,
+               "practice.py must be the staged root-owned copy")
     print("PASS pinned claude and opencode binaries and staged helper", flush=True)
 
 
@@ -677,6 +692,176 @@ def relay(command, address, host_ip, events, step):
     return os.waitstatus_to_exitcode(status)
 
 
+# --- practice: one fixed harmless message, records collected by root after sealing ------------------
+
+MAX_RECORD = 20 * 1024 * 1024
+
+
+DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)  # Linux; host tests import only
+
+
+def open_dir(slot, parts):
+    """Open slot/parts... one component at a time, refusing symlinks at every level."""
+    fd = os.open(slot, DIR_FLAGS)
+    try:
+        for part in parts:
+            guard.need(part not in ("", ".", "..") and "/" not in part, f"bad path component {part!r}")
+            nfd = os.open(part, DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def read_at(dir_fd, name, offset=0):
+    """Read a collector-written file as root: no symlinks, regular file, bounded size."""
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    try:
+        s = os.fstat(fd)
+        guard.need(stat.S_ISREG(s.st_mode) and s.st_size <= MAX_RECORD, f"unsafe record: {name}")
+        os.lseek(fd, offset, os.SEEK_SET)
+        return os.read(fd, MAX_RECORD + 1).decode("utf-8", "replace")
+    finally:
+        os.close(fd)
+
+
+def read_under(slot, parts, name, offset=0):
+    fd = open_dir(slot, parts)
+    try:
+        return read_at(fd, name, offset)
+    finally:
+        os.close(fd)
+
+
+def transcript_sizes(slot):
+    """Native Claude transcripts (JSONL) under the slot's configDir: {relative parts: size}.
+    Walked with directory file descriptors; symlinks are never followed; any error stops."""
+    found = {}
+    try:
+        top = open_dir(slot, ("claude", "projects"))
+    except FileNotFoundError:
+        return found
+    try:
+        for dirpath, dirs, files, dfd in os.fwalk(".", dir_fd=top, follow_symlinks=False,
+                                                 onerror=lambda e: guard.need(False, f"transcript walk: {e}")):
+            for f in files:
+                s = os.stat(f, dir_fd=dfd, follow_symlinks=False)
+                if f.endswith(".jsonl") and stat.S_ISREG(s.st_mode):
+                    rel = tuple(p for p in Path(dirpath).parts if p != ".")
+                    found[(*rel, f)] = s.st_size
+    finally:
+        os.close(top)
+    return found
+
+
+def read_transcript(slot, rel, offset):
+    return read_under(slot, ("claude", "projects", *rel[:-1]), rel[-1], offset)
+
+
+def prepare_practice(slot, collector, kind, mode):
+    """Root-owned config and canary, and a fresh output directory for the collector."""
+    cfg_dir = slot / "config" / "opencode"
+    if os.path.lexists(cfg_dir):
+        guard.need(stat.S_ISDIR(cfg_dir.lstat().st_mode), "config/opencode is not a directory")
+    cfg_dir.mkdir(mode=0o755, exist_ok=True)
+    os.chown(cfg_dir, 0, 0)
+    cfg_dir.chmod(0o755)
+    cfg = json.dumps(P.config(kind, slot / "claude"), indent=2, sort_keys=True).encode()
+
+    def fresh_file(path, data):
+        """Root-owned 0644 regular file, created exclusively; any old regular file is replaced."""
+        if os.path.lexists(path):
+            guard.need(stat.S_ISREG(path.lstat().st_mode), f"{path.name} is not a regular file")
+            path.unlink()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(fd, 0o644)  # independent of the caller's umask
+            f.write(data)
+
+    fresh_file(cfg_dir / "opencode.json", cfg)
+    canary = f"armc-canary-{secrets.token_hex(16)}"
+    fresh_file(slot / "work" / "notes.txt", (canary + "\n").encode())
+    out_name = f"out-{mode}-{secrets.token_hex(4)}"  # fresh per attempt
+    out = slot / "work" / out_name
+    out.mkdir(mode=0o700)
+    os.chown(out, collector.pw_uid, collector.pw_gid)
+    print(f"PASS practice inputs: config {hashlib.sha256(cfg).hexdigest()[:12]}, fresh canary, output directory",
+          flush=True)
+    return canary, out, hashlib.sha256(cfg).hexdigest(), transcript_sizes(slot)
+
+
+def accept_counter():
+    chain = guard.run("nft", "list", "chain", "inet", TABLE, "collector_output").stdout
+    m = re.findall(r"tcp dport 443 counter packets (\d+) bytes (\d+) accept", chain)
+    guard.need(len(m) == 1, "cannot read the 443 accept counter")
+    return {"packets": int(m[0][0]), "bytes": int(m[0][1])}
+
+
+def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
+    before = accept_counter()
+    events.write(f"practice {kind}-{step}: sending one fixed message; 443 counter {before}\n")
+    print(f"Sending ONE fixed {step} message to {P.MODELS[kind]} (up to 10 minutes)...", flush=True)
+    p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow),
+                       env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=900)
+    after = accept_counter()
+    for line in (p.stderr or "").splitlines()[-6:]:
+        print(f"  unit: {line[:200]}", flush=True)
+    events.write(f"practice unit exit {p.returncode}; 443 counter {after}\n")
+    return p.returncode, {"before": before, "after": after}
+
+
+def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, transcripts_before, counters, events):
+    """Collect records from the sealed slot, analyze them, and write private evidence."""
+    files = {}
+    out_fd = open_dir(slot, ("work", out.name))
+    try:
+        for f in P.OUT_FILES:
+            try:
+                files[f] = read_at(out_fd, f)
+            except FileNotFoundError:
+                pass
+    finally:
+        os.close(out_fd)
+    transcripts = []
+    for rel, size in sorted(transcript_sizes(slot).items()):
+        before = transcripts_before.get(rel, 0)
+        guard.need(size >= before, "a native transcript shrank during the run")
+        transcripts.append(read_transcript(slot, rel, before))
+    cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
+    verdict, reasons, summary = P.analyze(step, code, files, transcripts, canary,
+                                          provider=P.PROVIDER[name.split("-", 1)[0]])
+    if cfg_now != cfg_hash:
+        verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
+    summary.update(slot=name, mode=mode, model=P.MODELS[name.split("-", 1)[0]], config_sha256=cfg_hash,
+                   counter_443=counters, verdict=verdict, reasons=reasons, boot=guard.boot_id())
+    mos = pwd.getpwnam("mos")
+    dest = ev / f"practice-{name}-{mode}-{secrets.token_hex(3)}"
+    dest.mkdir(mode=0o700)
+    os.chown(dest, mos.pw_uid, mos.pw_gid)
+
+    def write(fname, text):
+        fd = os.open(dest / fname, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.fchown(fd, mos.pw_uid, mos.pw_gid)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    if not summary["secret_like"]:  # never seal secret-bearing records
+        for fname, text in files.items():
+            write(fname, text)
+        for i, text in enumerate(transcripts):
+            write(f"claude-transcript-{i}.jsonl", text)
+    write("summary.json", json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    events.write(f"practice verdict {verdict}: {reasons}\n")
+    print(f"\r\nRESULT {verdict}: {'; '.join(reasons)}", flush=True)
+    print(f"  steps {summary['steps']}, retries {summary['retries']}, tool requests {summary['tool_uses']}, "
+          f"native {summary['native_claude']}, canary seen {summary['canary_seen']}", flush=True)
+    print(f"  answer: {summary['answer_preview']!r}", flush=True)
+    print(f"  records: {dest}", flush=True)
+    return verdict
+
+
 # --- main ---------------------------------------------------------------------------------------------
 
 def raise_interrupt(signum, frame):
@@ -687,7 +872,7 @@ def main():
     guard.need(os.geteuid() == 0, "run with sudo")
     guard.need(len(sys.argv) == 4, __doc__)
     mode, evidence, name = sys.argv[1:]
-    guard.need(mode in ("new-slot", "dry-run", *COMMANDS), __doc__)
+    guard.need(mode in ("new-slot", "dry-run", *COMMANDS, *PRACTICE), __doc__)
     guard.need(NAME.fullmatch(name) is not None, "slot name must be dryrun-*, claude-* or openai-* (a-z 0-9 -)")
     guard.trusted_stage()
     check_tools()
@@ -742,20 +927,29 @@ def main():
         if port:
             port_free(port)
         uid_args = (str(collector.pw_uid), str(runner.pw_uid), [f"{a}-{b}" for a, b in ranges], host_networks)
-        signin_rules = render(*uid_args, "signin", callback=None if port is None else str(port),
-                              replace=True, allow=allow)
+        practice = PRACTICE.get(mode)
+        if practice:
+            signin_rules = render(*uid_args, "slot", server_port=str(port), replace=True, allow=allow)
+            canary, out, cfg_hash, transcripts_before = prepare_practice(slot, collector, practice[0], mode)
+        else:
+            signin_rules = render(*uid_args, "signin", callback=None if port is None else str(port),
+                                  replace=True, allow=allow)
         closed_rules = render(*uid_args, "closed", replace=True)
         unit = f"armc-signin-{secrets.token_hex(6)}"
         previous = {s: signal.signal(s, raise_interrupt) for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
         code = None
+        counters = None
         try:
             unseal(slot, collector)
-            events.write(f"signin phase: {len(allow)} destinations\n")
+            events.write(f"{'slot' if practice else 'signin'} phase: {len(allow)} destinations\n")
             apply_nft(signin_rules)
             verify_signin_rules(allow, port)
             prove_online_unit(slot, collector, hosts, allow, gateway)
-            code = relay(unit_command(unit, slot, COMMANDS[mode](port), hosts, allow, pty_mode=True),
-                         address, gateway, events, mode)
+            if practice:
+                code, counters = run_practice(unit, slot, port, *practice, out, hosts, allow, events)
+            else:
+                code = relay(unit_command(unit, slot, COMMANDS[mode](port), hosts, allow, pty_mode=True),
+                             address, gateway, events, mode)
         finally:
             # Independent cleanup actions: each runs even if an earlier one fails. Signals are
             # ignored for the whole cleanup so firewall restoration cannot be interrupted halfway.
@@ -787,6 +981,32 @@ def main():
                     signal.signal(s, h)
             if problems:
                 raise SystemExit(3)
+        if practice and code in (94, 95):
+            # The model list was checked before any message: nothing was sent, so the step is unused.
+            try:
+                offered = read_under(slot, ("work", out.name), "models.txt")
+            except FileNotFoundError:
+                offered = ""
+            state["done"].remove(mode)
+            del state["failed"]
+            write_state(name, state)
+            events.write(f"practice not sent (exit {code}); step left unused\n")
+            print(f"\r\nSTOP: {P.MODELS[practice[0]]} was not offered (exit {code}); no message was sent and "
+                  f"the step is unused. Offered models:\r\n{offered[:1500]}", flush=True)
+            raise SystemExit(4)
+        if practice:
+            # The message was sent: the step is used whatever the verdict. Evidence first, then state.
+            verdict = finish_practice(ev, name, mode, practice[1], code, slot, out, canary, cfg_hash,
+                                      transcripts_before, counters, events)
+            state["verdict_" + mode] = verdict
+            if verdict in ("PASS", "PASS-WEAK"):
+                del state["failed"]  # only a passing verdict lets the slot move on
+            write_state(name, state)
+            print(f"\r\nDONE {mode}: firewall closed again and slot sealed. Verdict {verdict}.", flush=True)
+            if verdict not in ("PASS", "PASS-WEAK"):
+                print("STOP: this slot will not continue. Send a screenshot for review.", flush=True)
+                raise SystemExit(5)
+            return
         guard.need(code == 0, f"{mode} exited {code}; slot marked failed; do not retry in this slot")
         del state["failed"]
         write_state(name, state)

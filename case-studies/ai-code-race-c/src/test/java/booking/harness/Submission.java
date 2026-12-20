@@ -218,7 +218,7 @@ public final class Submission {
         return NEWLINE.matcher(text).region(0, offset).results().count() + 1;
     }
 
-    private static String digest(Path path) throws IOException {
+    static String digest(Path path) throws IOException {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
         } catch (NoSuchAlgorithmException impossible) {

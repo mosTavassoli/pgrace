@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$VMName,
     [switch]$Prepare,
+    [ValidateSet('armc-c-evidence', 'armc-c-stage2')][string]$Name = 'armc-c-evidence',
     [string]$Root = 'F:\armc-evidence-private'
 )
 # Arm C evidence transfer from the VM (Amendment C3 item 9). Windows only (Hyper-V), admin PowerShell.
@@ -58,14 +59,14 @@ try {
     if ($vol.Count -ne 1) { throw 'Expected one volume with a drive letter on the export disk.' }
     $src = "$($vol[0].DriveLetter):\"
     $names = @(Get-ChildItem -LiteralPath $src -Force -File | ForEach-Object Name | Sort-Object)
-    if (($names -join ',') -ne 'armc-c-evidence.tar,armc-c-evidence.tar.sha256') { throw "Unexpected files: $($names -join ', ')" }
-    $line = [IO.File]::ReadAllText((Join-Path $src 'armc-c-evidence.tar.sha256')).Trim()
-    if ($line -notmatch '^([0-9a-f]{64})  armc-c-evidence\.tar$') { throw 'Malformed hash file.' }
+    if (($names -join ',') -ne "$Name.tar,$Name.tar.sha256") { throw "Unexpected files: $($names -join ', ')" }
+    $line = [IO.File]::ReadAllText((Join-Path $src "$Name.tar.sha256")).Trim()
+    if ($line -notmatch "^([0-9a-f]{64})  $([regex]::Escape($Name)).tar`$") { throw 'Malformed hash file.' }
     $recorded = $Matches[1]
-    $target = Join-Path $Root ('armc-c-evidence-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $target = Join-Path $Root ($Name + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     New-Item -ItemType Directory -Path $target | Out-Null
     foreach ($n in $names) { Copy-Item -LiteralPath (Join-Path $src $n) -Destination $target }
-    $got = (Get-FileHash -LiteralPath (Join-Path $target 'armc-c-evidence.tar') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $got = (Get-FileHash -LiteralPath (Join-Path $target "$Name.tar") -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($got -ne $recorded) { throw "Copy does not match the disk's hash file. Kept for inspection: $target" }
     Assert-Private $target
     $ok = $true

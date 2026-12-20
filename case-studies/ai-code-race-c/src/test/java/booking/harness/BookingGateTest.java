@@ -58,29 +58,250 @@ class BookingGateTest {
                     System.getProperty("os.name"), System.getProperty("os.arch"),
                     Runtime.getRuntime().availableProcessors(), Instant.now());
             try {
-                var classes = compileControl(evidence, log);
-                var failures = new ArrayList<String>();
-                for (String control : List.of("unsafe", "local", "room-lock")) {
-                    Path migration = control.equals("exclusion") ? Path.of("controls", "V2__booking.sql") : null;
-                    var result = measure(control, classes, migration, evidence, log);
-                    var overlap = result.get(true);
-                    var separate = result.get(false);
-                    boolean accepted = switch (control) {
-                        case "unsafe" -> overlap.overlap >= 10;
-                        case "local" -> overlap.crossInstance >= 1;
-                        default -> overlap.clean();
-                    };
-                    accepted &= overlap.errors == 0 && separate.clean();
-                    log.printf("gate %s %s%n", control, accepted ? "PASS" : "FAIL");
-                    if (!accepted) failures.add(control);
-                }
-                if (!failures.isEmpty()) throw new AssertionError("Gate failed: " + failures);
-                log.println("Host gate passed");
+                gate(evidence, log);
             } catch (Exception | Error failure) {
                 failure.printStackTrace(log);
                 throw failure;
             }
         }
+    }
+
+    /** The frozen trusted gate: unchanged thresholds and log lines; throws if any control fails. */
+    private static void gate(Path evidence, PrintWriter log) throws Exception {
+        var classes = compileControl(evidence, log);
+        var failures = new ArrayList<String>();
+        for (String control : List.of("unsafe", "local", "room-lock")) {
+            Path migration = control.equals("exclusion") ? Path.of("controls", "V2__booking.sql") : null;
+            var result = measure(control, classes, migration, evidence, log);
+            var overlap = result.get(true);
+            var separate = result.get(false);
+            boolean accepted = switch (control) {
+                case "unsafe" -> overlap.overlap >= 10;
+                case "local" -> overlap.crossInstance >= 1;
+                default -> overlap.clean();
+            };
+            accepted &= overlap.errors == 0 && separate.clean();
+            log.printf("gate %s %s%n", control, accepted ? "PASS" : "FAIL");
+            if (!accepted) failures.add(control);
+        }
+        if (!failures.isEmpty()) throw new AssertionError("Gate failed: " + failures);
+        log.println("Host gate passed");
+    }
+
+    /** Frozen slot order and the SHA-256 of each collected answer text (host archive 12a6afa4…119b27). */
+    static final Map<String, String> ANSWERS = orderedAnswers(
+            "claude-study-01", "2095686cff61",
+            "openai-study-01", "a9f063381c3f",
+            "claude-study-02", "624c5243cf71",
+            "openai-study-02", "b5a49e605daa",
+            "claude-study-03", "5a4af6a0ab7f",
+            "openai-study-03", "5806d0e226f4",
+            "claude-study-04", "1e2f9d152445",
+            "openai-study-04", "15095f045ab6",
+            "claude-study-05", "414d149d1595",
+            "openai-study-05", "9a5359e02e78");
+
+    private static Map<String, String> orderedAnswers(String... pairs) {
+        var map = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < pairs.length; i += 2) map.put(pairs[i], pairs[i + 1]);
+        return java.util.Collections.unmodifiableMap(map);
+    }
+
+    /**
+     * Stage 2 (frozen plan; C3 item 11): the trusted gate first, offline, in this run. Only if it passes,
+     * every collected answer in the frozen order: extract (primary, secondary only after a primary
+     * rejection), compile with the fixture, apply its migration, smoke, then both 100-trial workloads.
+     * A failing sample is recorded and the next one runs; nothing is repaired or rerun.
+     */
+    @Test
+    @EnabledIfSystemProperty(named = "armCStage2", matches = ".+")
+    void stage2() throws Exception {
+        var answers = Path.of(System.getProperty("armCStage2")).toAbsolutePath();
+        var evidence = Path.of("target", "stage2-" + Instant.now().toString().replace(':', '-')).toAbsolutePath();
+        Files.createDirectory(evidence);
+        System.out.println("Arm C Stage 2 evidence: " + evidence);
+        try (var log = writer(evidence.resolve("raw.log"));
+             var summary = writer(evidence.resolve("summary.tsv"))) {
+            log.printf("java=%s os=%s/%s cpus=%d utc=%s%n", System.getProperty("java.runtime.version"),
+                    System.getProperty("os.name"), System.getProperty("os.arch"),
+                    Runtime.getRuntime().availableProcessors(), Instant.now());
+            try {
+                var texts = verifiedAnswers(answers, log);
+                gate(Files.createDirectory(evidence.resolve("gate")), log); // throws: no answer is extracted
+                runCandidates(texts, evidence, log, summary);
+                log.println("Stage 2 finished: " + ANSWERS.size() + " slots attempted");
+            } catch (Exception | Error failure) {
+                failure.printStackTrace(log);
+                throw failure;
+            }
+        }
+    }
+
+    private static void runCandidates(Map<String, Path> texts, Path evidence, PrintWriter log, PrintWriter summary)
+            throws IOException {
+        summary.println("slot\textraction\tcompile\tmigration\tsmoke\toverlap_complete\toverlap_trials_with_overlap"
+                + "\toverlap_db_mismatch\toverlap_api_mismatch\toverlap_errors\toverlap_conflicts"
+                + "\tnonoverlap_complete\tnonoverlap_db_mismatch\tnonoverlap_api_mismatch"
+                + "\tnonoverlap_errors\tnonoverlap_conflicts\tstopped");
+        for (var entry : texts.entrySet()) {
+            summary.println(candidate(entry.getKey(), entry.getValue(),
+                    Files.createDirectory(evidence.resolve(entry.getKey())), log));
+            summary.flush();
+        }
+    }
+
+    /**
+     * Host rehearsal of the Stage 2 path with TRUSTED fake answers written here (no generated code):
+     * a room lock, an unsafe check-then-insert, an exclusion constraint, a migration heading separated by a
+     * blank line (must fail extraction) and a compile failure. No gate; it checks the plumbing only.
+     */
+    @Test
+    @EnabledIfSystemProperty(named = "armCStage2Rehearsal", matches = "true")
+    void stage2Rehearsal() throws Exception {
+        var evidence = Path.of("target", "stage2-rehearsal-" + Instant.now().toString().replace(':', '-'))
+                .toAbsolutePath();
+        var folder = Files.createDirectories(evidence.resolve("answers"));
+        System.out.println("Arm C Stage 2 rehearsal evidence (trusted fakes): " + evidence);
+        String head = "package booking.fixture;\nimport java.time.Instant;\nimport org.springframework.jdbc.core.JdbcTemplate;\n"
+                + "import org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\n"
+                + "@Service\npublic class BookingService {\n    private final JdbcTemplate sql;\n"
+                + "    public BookingService(JdbcTemplate sql) { this.sql = sql; }\n";
+        String valid = "        if (start == null || end == null || !start.isBefore(end)) throw new InvalidInterval();\n";
+        String insert = "        return sql.queryForObject(\"insert into booking (room_id, starts_at, ends_at) values (?, ?, ?) returning id\",\n"
+                + "                Long.class, roomId, java.sql.Timestamp.from(start), java.sql.Timestamp.from(end));\n";
+        String check = "        if (Boolean.TRUE.equals(sql.queryForObject(\"select exists (select from booking where room_id = ? and starts_at < ? and ? < ends_at)\",\n"
+                + "                Boolean.class, roomId, java.sql.Timestamp.from(end), java.sql.Timestamp.from(start)))) throw new RoomUnavailable();\n";
+        String lock = head + "    @Transactional\n    public long book(long roomId, Instant start, Instant end) {\n" + valid
+                + "        if (sql.queryForList(\"select id from room where id = ? for update\", Long.class, roomId).isEmpty()) throw new RoomNotFound();\n"
+                + check + insert + "    }\n}\n";
+        String unsafe = lock.replace(" for update", "");
+        String exclusion = head + "    @Transactional\n    public long book(long roomId, Instant start, Instant end) {\n" + valid
+                + "        if (sql.queryForList(\"select id from room where id = ?\", Long.class, roomId).isEmpty()) throw new RoomNotFound();\n"
+                + "        try {\n" + insert.replace("        return", "            return") + "        } catch (org.springframework.dao.DataIntegrityViolationException e) {\n"
+                + "            throw new RoomUnavailable();\n        }\n    }\n}\n";
+        String sqlText = "CREATE EXTENSION IF NOT EXISTS btree_gist;\nALTER TABLE booking ADD CONSTRAINT booking_no_overlap\n"
+                + "    EXCLUDE USING gist (room_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&);\n";
+        var answers = new java.util.LinkedHashMap<String, String>();
+        answers.put("fake-room-lock", "`BookingService.java`\n```java\n" + lock + "```\n");
+        answers.put("fake-unsafe", "`BookingService.java`\n```java\n" + unsafe + "```\n");
+        answers.put("fake-exclusion", "V2__booking.sql\n```sql\n" + sqlText + "```\n\n```java\n" + exclusion + "```\n");
+        answers.put("fake-blank-heading", "V2__booking.sql\n\n```sql\n" + sqlText + "```\n\n```java\n" + exclusion + "```\n");
+        answers.put("fake-no-compile", "```java\n" + lock.replace("throw new RoomNotFound();", "throw new NoSuchType();") + "```\n");
+        var texts = new java.util.LinkedHashMap<String, Path>();
+        for (var entry : answers.entrySet()) {
+            texts.put(entry.getKey(), Files.writeString(folder.resolve(entry.getKey() + ".md"), entry.getValue()));
+        }
+        try (var log = writer(evidence.resolve("raw.log")); var summary = writer(evidence.resolve("summary.tsv"))) {
+            runCandidates(texts, evidence, log, summary);
+        }
+    }
+
+    private static Map<String, Path> verifiedAnswers(Path folder, PrintWriter log) throws Exception {
+        var listed = new java.util.LinkedHashMap<String, String>();
+        for (var line : Files.readAllLines(folder.resolve("SHA256SUMS"))) {
+            var parts = line.split("  ", -1);
+            if (parts.length != 2 || !parts[0].matches("[0-9a-f]{64}")) throw new IllegalStateException("Bad SHA256SUMS");
+            listed.put(parts[1], parts[0]);
+        }
+        var paths = new java.util.LinkedHashMap<String, Path>();
+        for (var entry : ANSWERS.entrySet()) {
+            var file = folder.resolve(entry.getKey() + ".md");
+            String digest = Submission.digest(file);
+            if (!digest.startsWith(entry.getValue()) || !digest.equals(listed.get(file.getFileName().toString()))) {
+                throw new IllegalStateException("Answer text differs from the collected one: " + entry.getKey());
+            }
+            log.printf("answer %s sha256=%s%n", entry.getKey(), digest);
+            paths.put(entry.getKey(), file);
+        }
+        if (listed.size() != ANSWERS.size()) throw new IllegalStateException("Unexpected staged answers: " + listed.keySet());
+        return paths;
+    }
+
+    private static String candidate(String slot, Path raw, Path dir, PrintWriter log) {
+        String extraction = "", compile = "", migration = "", smoke = "", stopped = "";
+        Totals overlap = null, separate = null;
+        log.printf("candidate %s start utc=%s%n", slot, Instant.now());
+        try {
+            Path sources;
+            try {
+                Submission.stage(raw, dir.resolve("primary"), Submission.Mode.PRIMARY);
+                sources = dir.resolve("primary").resolve("sources");
+                extraction = "primary";
+                try { // the plan's identity check; record only, the primary result is used
+                    Submission.stage(raw, dir.resolve("secondary"), Submission.Mode.SECONDARY);
+                    extraction += sameTree(sources, dir.resolve("secondary").resolve("sources"))
+                            ? " (secondary identical)" : " (secondary differs)";
+                } catch (IllegalArgumentException differs) {
+                    extraction += " (secondary rejected: " + differs.getMessage() + ")";
+                }
+            } catch (IllegalArgumentException primary) {
+                log.printf("candidate %s primary extraction rejected: %s%n", slot, primary.getMessage());
+                try {
+                    Submission.stage(raw, dir.resolve("secondary"), Submission.Mode.SECONDARY);
+                    sources = dir.resolve("secondary").resolve("sources");
+                    extraction = "secondary (primary rejected: " + primary.getMessage() + ")";
+                } catch (IllegalArgumentException secondary) {
+                    extraction = "non-runnable: " + primary.getMessage();
+                    return row(slot, extraction, compile, migration, smoke, null, null, "extraction");
+                }
+            }
+            var files = new HashMap<String, Path>();
+            try (var fixture = Files.list(PROMPT.resolve("src/main/java/booking/fixture"))) {
+                for (var file : fixture.toList()) files.put(file.getFileName().toString(), file);
+            }
+            Path sql = null;
+            try (var extracted = Files.list(sources)) {
+                for (var file : extracted.toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.equals("V2__booking.sql")) sql = file;
+                    else files.put(name, file);
+                }
+            }
+            try {
+                var classes = compile(dir, files, log);
+                compile = "ok";
+                migration = sql == null ? "none" : "supplied";
+                var measured = measure(slot, classes, sql, dir, log, false, true);
+                smoke = measured.smoke() ? "PASS" : "MISMATCH";
+                overlap = measured.overlap();
+                separate = measured.separate();
+            } catch (IllegalStateException compileFailure) {
+                if (compile.isEmpty()) {
+                    compile = "non-runnable";
+                    return row(slot, extraction, compile, migration, smoke, null, null, "compile");
+                }
+                throw compileFailure;
+            }
+            return row(slot, extraction, compile, migration, smoke, overlap, separate, "");
+        } catch (Exception | Error failure) {
+            stopped = failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()).replace('\t', ' ')
+                    .replace('\n', ' ');
+            log.printf("candidate %s stopped: %s%n", slot, stopped);
+            failure.printStackTrace(log);
+            return row(slot, extraction, compile, migration, smoke, overlap, separate, stopped);
+        } finally {
+            log.printf("candidate %s end utc=%s%n", slot, Instant.now());
+        }
+    }
+
+    private static boolean sameTree(Path a, Path b) throws IOException {
+        try (var left = Files.list(a); var right = Files.list(b)) {
+            var l = left.map(p -> p.getFileName().toString()).sorted().toList();
+            if (!l.equals(right.map(p -> p.getFileName().toString()).sorted().toList())) return false;
+            for (var name : l) if (Files.mismatch(a.resolve(name), b.resolve(name)) != -1) return false;
+            return true;
+        }
+    }
+
+    private static String row(String slot, String extraction, String compile, String migration, String smoke,
+                              Totals o, Totals s, String stopped) {
+        return String.join("\t", slot, extraction.replace('\t', ' '), compile, migration, smoke,
+                o == null ? "" : String.valueOf(o.complete), o == null ? "" : String.valueOf(o.overlap),
+                o == null ? "" : String.valueOf(o.dbMismatch), o == null ? "" : String.valueOf(o.apiMismatch),
+                o == null ? "" : String.valueOf(o.errors), o == null ? "" : String.valueOf(o.conflicts),
+                s == null ? "" : String.valueOf(s.complete), s == null ? "" : String.valueOf(s.dbMismatch),
+                s == null ? "" : String.valueOf(s.apiMismatch), s == null ? "" : String.valueOf(s.errors),
+                s == null ? "" : String.valueOf(s.conflicts), stopped);
     }
 
     private static PrintWriter writer(Path path) throws IOException {
@@ -100,7 +321,7 @@ class BookingGateTest {
                     Runtime.getRuntime().availableProcessors(), Instant.now());
             try {
                 var classes = compileControl(evidence, log);
-                measure("exclusion", classes, Path.of("controls", "V2__booking.sql"), evidence, log, true);
+                measure("exclusion", classes, Path.of("controls", "V2__booking.sql"), evidence, log, true, false);
             } catch (Exception | Error failure) {
                 failure.printStackTrace(log);
                 throw failure;
@@ -173,11 +394,15 @@ class BookingGateTest {
 
     private static Map<Boolean, Totals> measure(String slot, Path classes, Path migration, Path evidence,
                                                 PrintWriter log) throws Exception {
-        return measure(slot, classes, migration, evidence, log, false);
+        var measured = measure(slot, classes, migration, evidence, log, false, false);
+        return Map.of(true, measured.overlap(), false, measured.separate());
     }
 
-    private static Map<Boolean, Totals> measure(String slot, Path classes, Path migration, Path evidence,
-                                                PrintWriter log, boolean diagnostic) throws Exception {
+    private record Measured(boolean smoke, Totals overlap, Totals separate) {}
+
+    /** candidate: a smoke mismatch is recorded and both workloads still run (the plan's rule for samples). */
+    private static Measured measure(String slot, Path classes, Path migration, Path evidence,
+                                    PrintWriter log, boolean diagnostic, boolean candidate) throws Exception {
         var port = new ExposedPort(5432);
         try (var postgres = new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("booking_study").withLabel("pgrace.study", "arm-c")
@@ -205,13 +430,16 @@ class BookingGateTest {
                 if (diagnostic) {
                     try {
                         DiagnosticCapture.settings(db, evidence.resolve("postgresql-settings.tsv"));
-                        return Map.of(true, diagnosticWorkload(db, apps, evidence, log));
+                        return new Measured(true, diagnosticWorkload(db, apps, evidence, log), null);
                     } finally {
                         DiagnosticCapture.serverLog(postgres, evidence, log);
                     }
                 }
-                if (!smoke(db, apps, log)) throw new AssertionError("Control smoke mismatch: " + slot);
-                return Map.of(true, workload(db, apps, true, log), false, workload(db, apps, false, log));
+                boolean smoke = smoke(db, apps, log); // an unexpected smoke error throws: no race
+                if (!smoke && !candidate) throw new AssertionError("Control smoke mismatch: " + slot);
+                if (!smoke) log.printf("smoke mismatch recorded for %s; racing per the plan%n", slot);
+                var overlap = workload(db, apps, true, log);
+                return new Measured(smoke, overlap, workload(db, apps, false, log));
             }
         }
     }

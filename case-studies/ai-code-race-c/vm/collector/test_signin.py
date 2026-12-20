@@ -165,7 +165,7 @@ class NetworkPreflightTest(unittest.TestCase):
                 for attr in ("trusted_stage", "runner_ranges", "require_prepared", "verify", "boot_id"):
                     mock(S.guard, attr)
                 mock(S.guard, "evidence_location", return_value=(PurePosixPath("/evidence"), None))
-                for attr in ("check_tools", "check_slot"):
+                for attr in ("check_tools", "check_slot", "acquire_lock"):
                     mock(S, attr)
                 mock(S, "next_step", return_value=state)
                 network = mock(S if test_online else S.guard, "online" if test_online else "disconnected",
@@ -202,36 +202,42 @@ class PracticeOrderTest(unittest.TestCase):
 
 
 class StudyGateTest(unittest.TestCase):
-    ATTACHED = {"claude-02": {"kind": "claude", "done": [], "verdict_claude-attach": "PASS"},
-                "openai-03": {"kind": "openai", "done": [], "verdict_openai-attach": "PASS"}}
+    CLAUDE_DONE = ["claude-login", "claude-connect", "claude-practice", "claude-bait", "claude-attach"]
+    OPENAI_DONE = ["openai-login", "openai-practice", "openai-bait", "openai-attach"]
+    ATTACHED = {"claude-02": {"kind": "claude", "done": CLAUDE_DONE, "verdict_claude-attach": "PASS"},
+                "openai-03": {"kind": "openai", "done": OPENAI_DONE, "verdict_openai-attach": "PASS"}}
+    DONE = {"kind": "claude", "done": ["claude-login", "claude-connect", "claude-study"],
+            "verdict_claude-study": "COLLECTED"}
 
     def gate(self, name, states):
-        entries = [types.SimpleNamespace(name=f"{n}.json") for n in states] + [types.SimpleNamespace(name="tmpab12")]
-        with patch.object(S, "STATE", types.SimpleNamespace(iterdir=lambda: entries)), \
+        with patch.object(S, "STATE", PurePosixPath("/state")), \
+                patch.object(S.os.path, "lexists", side_effect=lambda p: PurePosixPath(str(p)).stem in states), \
                 patch.object(S, "read_state", side_effect=lambda n: states[n]), patch("builtins.print"):
             S.study_gate(name)
 
-    def test_first_slot_needs_both_attach_checks(self):
+    def test_first_slot_needs_both_complete_attach_checks(self):
         self.gate("claude-study-01", self.ATTACHED)
         for missing in ("claude-02", "openai-03"):
             states = {k: v for k, v in self.ATTACHED.items() if k != missing}
             with self.subTest(missing=missing), self.assertRaisesRegex(RuntimeError, "attach check"):
                 self.gate("claude-study-01", states)
-        weak = dict(self.ATTACHED, **{"openai-03": {"kind": "openai", "done": [], "verdict_openai-attach": "STOP"}})
-        with self.assertRaisesRegex(RuntimeError, "attach check"):
-            self.gate("claude-study-01", weak)
+        for bad in ({"verdict_openai-attach": "STOP"}, {"done": []}, {"failed": "openai-attach"}):
+            states = dict(self.ATTACHED, **{"openai-03": dict(self.ATTACHED["openai-03"], **bad)})
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "attach check"):
+                self.gate("claude-study-01", states)
 
-    def test_frozen_order_and_no_replacements(self):
-        done = {"kind": "claude", "done": ["claude-login", "claude-connect", "claude-study"]}
-        self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": done}))
-        with self.assertRaisesRegex(RuntimeError, "frozen order"):
-            self.gate("openai-study-01", self.ATTACHED)  # claude-study-01 skipped
-        failed = dict(done, failed="claude-study")  # STOP or FAIL leaves the slot failed
-        with self.assertRaisesRegex(RuntimeError, "frozen order"):
-            self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": failed}))
-        signed_in_only = {"kind": "claude", "done": ["claude-login", "claude-connect"]}
-        with self.assertRaisesRegex(RuntimeError, "frozen order"):
-            self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": signed_in_only}))
+    def test_frozen_order_explicit_verdicts_and_no_replacements(self):
+        self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": self.DONE}))
+        excluded = dict(self.DONE, **{"verdict_claude-study": "EXCLUDE"})
+        self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": excluded}))
+        for bad in (None, dict(self.DONE, failed="claude-study"), dict(self.DONE, **{"verdict_claude-study": "STOP"}),
+                    {k: v for k, v in self.DONE.items() if k != "verdict_claude-study"},
+                    dict(self.DONE, done=["claude-login", "claude-connect"])):
+            states = dict(self.ATTACHED)
+            if bad is not None:
+                states["claude-study-01"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "collection has stopped"):
+                self.gate("openai-study-01", states)
 
     def test_practice_slots_are_not_gated(self):
         self.gate("claude-07", {})

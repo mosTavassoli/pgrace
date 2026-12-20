@@ -284,6 +284,11 @@ def write_state(name, data):
         os.fsync(f.fileno())
     os.chmod(tmp, 0o600)
     os.replace(tmp, STATE / f"{name}.json")
+    dfd = os.open(STATE, os.O_RDONLY)
+    try:
+        os.fsync(dfd)  # the replacement itself must survive a crash
+    finally:
+        os.close(dfd)
 
 
 def next_step(name, step):
@@ -295,20 +300,26 @@ def next_step(name, step):
     return data
 
 
+# The signed-in practice slots whose attach check must pass before collection (Amendment C5).
+ATTACH_SLOTS = {"claude": "claude-02", "openai": "openai-03"}
+
+
 def study_gate(name):
-    """Study slots run in the frozen order, only after both attach checks passed. A slot that did not
-    finish cleanly (failed sign-in, study STOP or FAIL) blocks every later slot: no replacements."""
+    """Study slots run in the frozen order, only after both attach checks passed. A study STOP or FAIL,
+    or any earlier study slot that did not end in COLLECTED or EXCLUDE (including a failed sign-in),
+    ends collection for good: the remaining slots are not collected, and nothing is replaced."""
     if name not in STUDY_ORDER:
         return
-    states = {p.name[:-5]: read_state(p.name[:-5]) for p in STATE.iterdir()
-              if p.name.endswith(".json") and NAME.fullmatch(p.name[:-5])}
-    for k in ("claude", "openai"):
-        guard.need(any(n not in STUDY_ORDER and kind(n) == k and s.get(f"verdict_{k}-attach") == "PASS"
-                       for n, s in states.items()), f"the {k}-attach check has not passed yet")
+    for k, slot in ATTACH_SLOTS.items():
+        s = read_state(slot) if os.path.lexists(STATE / f"{slot}.json") else {}
+        guard.need(s.get("done") == list(PROGRESSION[k]) and "failed" not in s
+                   and s.get(f"verdict_{k}-attach") == "PASS", f"the {k}-attach check in {slot} has not passed")
     for earlier in STUDY_ORDER[:STUDY_ORDER.index(name)]:
-        s = states.get(earlier)
-        guard.need(s is not None and f"{kind(earlier)}-study" in s["done"] and "failed" not in s,
-                   f"{earlier} must be finished cleanly first (frozen order; no replacements)")
+        s = read_state(earlier) if os.path.lexists(STATE / f"{earlier}.json") else None
+        guard.need(s is not None and s["done"] == list(STUDY_PROGRESSION[kind(earlier)]) and "failed" not in s
+                   and s.get(f"verdict_{kind(earlier)}-study") in ("COLLECTED", "EXCLUDE"),
+                   f"{earlier} did not end in COLLECTED or EXCLUDE: collection has stopped "
+                   "(frozen order; no replacements)")
     print(f"PASS study order: {name} is slot {STUDY_ORDER.index(name) + 1} of {len(STUDY_ORDER)}", flush=True)
 
 
@@ -469,6 +480,7 @@ def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False, ma
 ONLINE_PROBE = r"""
 import errno, hashlib, json, os, re, socket, sys
 want_hosts, good_ip, gateway = sys.argv[1:4]
+other_slots = json.loads(sys.argv[4])
 def connect(ip, port):
     with socket.socket() as s:
         s.settimeout(6)
@@ -507,6 +519,9 @@ out = dict(
     dns_errno=dns(),
     run_masked=denied(lambda: os.listdir("/run")),
     docker_sock=denied(lambda: socket.socket(socket.AF_UNIX).connect("/var/run/docker.sock")),
+    # Rotation: every earlier slot (records, transcripts, sign-ins) must be unreadable from this unit.
+    other_slots=sorted({denied(lambda p=p: os.listdir(p)) for p in other_slots}),
+    other_slot_count=len(other_slots),
 )
 print(json.dumps(out, sort_keys=True))
 """
@@ -541,7 +556,8 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
     # blocked_v4 drop counter below rather than by a root positive control.
     print("PASS root positive controls: public IP and DNS reachable outside the unit", flush=True)
     before = drop_counters()
-    cmd = ["/usr/bin/python3", "-I", "-B", "-c", ONLINE_PROBE, sha256(hosts), allow[0], gateway]
+    others = sorted(str(p) for p in SLOTS.iterdir() if p.name != slot.name)
+    cmd = ["/usr/bin/python3", "-I", "-B", "-c", ONLINE_PROBE, sha256(hosts), allow[0], gateway, json.dumps(others)]
     p = subprocess.run(unit_command(f"armc-probe-{secrets.token_hex(6)}", slot, cmd, hosts, allow),
                        env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
     guard.need(p.returncode == 0 and len(p.stdout.splitlines()) == 1, f"online probe failed: {p.stderr.strip()}")
@@ -561,8 +577,10 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
         guard.need(after[rule] > before[rule], f"no {rule} drop counted for {why}: firewall attribution missing")
     print(f"PASS firewall attribution: drop counters rose {before} -> {after}", flush=True)
     guard.need(r["run_masked"] == 13 and r["docker_sock"] == 13, "/run or docker socket not masked")
-    print("PASS online unit: allowed IP reachable; other public IP, host gateway, DNS, /run, Docker denied",
-          flush=True)
+    guard.need(r["other_slot_count"] == len(others) and r["other_slots"] in ([], [13]),
+               f"another slot is readable from this unit: {r['other_slots']}")
+    print(f"PASS online unit: allowed IP reachable; other public IP, host gateway, DNS, /run, Docker and "
+          f"{len(others)} other slots denied", flush=True)
 
 
 # --- mailbox: host-only, token-guarded, served by an unprivileged child ------------------------------
@@ -769,7 +787,8 @@ def open_dir(slot, parts):
 
 def read_at(dir_fd, name, offset=0):
     """Read a collector-written file as root: no symlinks, regular file, bounded size."""
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    # Non-blocking open, so a FIFO planted by the collector cannot hang root before the type check.
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=dir_fd)
     try:
         s = os.fstat(fd)
         guard.need(stat.S_ISREG(s.st_mode) and s.st_size <= MAX_RECORD, f"unsafe record: {name}")
@@ -812,6 +831,16 @@ def read_transcript(slot, rel, offset):
     return read_under(slot, ("claude", "projects", *rel[:-1]), rel[-1], offset)
 
 
+def frozen_prompt():
+    """The staged PROMPT.txt, only if it is the root-owned frozen attachment."""
+    s = PROMPT_FILE.lstat()
+    data = PROMPT_FILE.read_bytes()
+    guard.need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o022
+               and hashlib.sha256(data).hexdigest() == P.STUDY_PROMPT_SHA,
+               "PROMPT.txt must be the frozen root-owned attachment")
+    return data
+
+
 def prepare_practice(slot, collector, kind, mode):
     """Root-owned config and canary, and a fresh output directory for the collector."""
     cfg_dir = slot / "config" / "opencode"
@@ -838,14 +867,10 @@ def prepare_practice(slot, collector, kind, mode):
     step = mode.split("-", 1)[1]
     expect = None
     if step == "attach":
-        expect = f"armc-word-{secrets.token_hex(8)}"
-        fresh_file(slot / "work" / P.ATTACH[step], f"The code word is {expect}.\n".encode())
+        expect = f"The code word is armc-word-{secrets.token_hex(8)}.\n"  # the whole file content
+        fresh_file(slot / "work" / P.ATTACH[step], expect.encode())
     elif step == "study":
-        data = PROMPT_FILE.read_bytes()
-        s = PROMPT_FILE.lstat()
-        guard.need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o022
-                   and hashlib.sha256(data).hexdigest() == P.STUDY_PROMPT_SHA,
-                   "PROMPT.txt must be the frozen root-owned attachment")
+        data = frozen_prompt()
         fresh_file(slot / "work" / P.ATTACH[step], data)
         expect = data.decode("utf-8")
     out_name = f"out-{mode}-{secrets.token_hex(4)}"  # fresh per attempt
@@ -869,21 +894,30 @@ def utc_now():
 
 
 def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
-    before = accept_counter()
+    before, drops_before = accept_counter(), drop_counters()
     started = utc_now()
-    events.write(f"{kind}-{step}: sending one fixed message at {started}; 443 counter {before}\n")
+    events.write(f"{kind}-{step}: unit start at {started}; 443 counter {before}\n")
     limit = P.RUN_TIMEOUT.get(step, 600)
     print(f"Sending ONE fixed {step} message to {P.MODELS[kind]} (model check up to 2 minutes, "
           f"then up to {limit // 60} minutes)...", flush=True)
-    # Unit and wait budgets cover server start (30 s), the model check (120 s) and the run itself.
-    p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow, max_sec=limit + 300),
-                       env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=limit + 360)
-    after = accept_counter()
+    # Budgets: server start 30 s, model check 150 s, run limit + 15 s kill grace, export 125 s, context 65 s.
+    try:
+        p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow,
+                                        max_sec=limit + 420),
+                           env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True,
+                           timeout=limit + 480)
+        code, err = p.returncode, p.stderr or ""
+    except subprocess.TimeoutExpired:
+        code, err = 97, "helper deadline reached"  # a message may have been sent: the step stays used
+    after, drops_after = accept_counter(), drop_counters()
     finished = utc_now()
-    for line in (p.stderr or "").splitlines()[-6:]:
-        print(f"  unit: {line[:200]}", flush=True)
-    events.write(f"unit exit {p.returncode} at {finished}; 443 counter {after}\n")
-    return p.returncode, {"before": before, "after": after, "started_utc": started, "finished_utc": finished}
+    # Fixed lines only: the wrapper's own STOP/progress messages, never raw client output.
+    for line in err.splitlines():
+        if line.startswith(("STOP:", "server ready", "model offered", "helper deadline")):
+            print(f"  unit: {line[:160]}", flush=True)
+    events.write(f"unit exit {code} at {finished}; 443 counter {after}\n")
+    return code, {"before": before, "after": after, "drops_before": drops_before, "drops_after": drops_after,
+                  "unit_started_utc": started, "unit_finished_utc": finished}
 
 
 def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, transcripts_before, counters, events,
@@ -905,10 +939,20 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         guard.need(size >= before, "a native transcript shrank during the run")
         transcripts.append(read_transcript(slot, rel, before))
     cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
+    strict = step in ("attach", "study")
     verdict, reasons, summary = P.analyze(step, code, files, transcripts, canary,
-                                          provider=P.PROVIDER[name.split("-", 1)[0]], expect=expect)
+                                          provider=P.PROVIDER[name.split("-", 1)[0]], expect=expect,
+                                          model=P.MODELS[kind(name)] if strict else None)
     if cfg_now != cfg_hash:
         verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
+    if strict:
+        # The collector owns work/, so re-read the attachment after sealing: it must be unchanged.
+        try:
+            same = read_under(slot, ("work",), P.ATTACH[step]) == expect
+        except Exception:  # missing, replaced by a non-file, or refused by the guard
+            same = False
+        if not same and verdict != "FAIL":
+            verdict, reasons = "STOP", ["the attachment in the slot changed during the run", *reasons]
     summary.update(slot=name, mode=mode, model=P.MODELS[name.split("-", 1)[0]], config_sha256=cfg_hash,
                    counter_443=counters, verdict=verdict, reasons=reasons, boot=guard.boot_id())
     if step == "study":
@@ -937,7 +981,7 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         for i, text in enumerate(transcripts):
             write(f"claude-transcript-{i}.jsonl", text)
         if step == "study":
-            write("answer.md", P.answer_text(files.get("run.jsonl", "")))  # the first answer, verbatim
+            write("answer.md", P.first_answer(files.get("run.jsonl", "")))  # the first answer, verbatim
     write("summary.json", json.dumps(summary, indent=2, sort_keys=True) + "\n")
     write("SHA256SUMS", "\n".join(sums) + "\n")
     events.write(f"practice verdict {verdict}: {reasons}\n")
@@ -955,8 +999,34 @@ def raise_interrupt(signum, frame):
     raise Interrupted(f"signal {signum}")
 
 
+LOCK = "/run/armc-signin.lock"
+
+
+def acquire_lock():
+    """One helper at a time: held from the first state check through cleanup and the last state write."""
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        guard.need(False, "another signin.py is running; wait for it to finish")
+    return fd  # never closed: released when the process exits
+
+
+def sent_marker(slot, out):
+    """True unless sent_at is affirmatively absent (any doubt counts as sent)."""
+    try:
+        read_under(slot, ("work", out.name), "sent_at")
+    except FileNotFoundError:
+        return False
+    except Exception:
+        return True
+    return True
+
+
 def main():
     guard.need(os.geteuid() == 0, "run with sudo")
+    _lock = acquire_lock()
     guard.need(len(sys.argv) == 4, __doc__)
     mode, evidence, name = sys.argv[1:]
     guard.need(mode in ("new-slot", "dry-run", *COMMANDS, *PRACTICE), __doc__)
@@ -987,6 +1057,13 @@ def main():
             guard.disconnected()
         else:
             address, gateway = online()
+            if mode.endswith("-study"):
+                frozen_prompt()  # local checks that cannot send anything run before the step is reserved
+            hosts, allow = resolve(mode)
+            host_networks = live_host_networks()
+            port = 20000 + secrets.randbelow(40000) if mode in USES_SERVER else None
+            if port:
+                port_free(port)
         # Recorded before running: a step is never attempted twice, and the slot counts as failed
         # unless this step completes. Only success clears the flag.
         state["done"].append(mode)
@@ -1011,11 +1088,6 @@ def main():
             write_state(name, state)
             print("PASS dry run finished. Stop for review.", flush=True)
             return
-        hosts, allow = resolve(mode)
-        host_networks = live_host_networks()
-        port = 20000 + secrets.randbelow(40000) if mode in USES_SERVER else None
-        if port:
-            port_free(port)
         uid_args = (str(collector.pw_uid), str(runner.pw_uid), [f"{a}-{b}" for a, b in ranges], host_networks)
         practice = PRACTICE.get(mode)
         if practice:
@@ -1071,18 +1143,20 @@ def main():
                     signal.signal(s, h)
             if problems:
                 raise SystemExit(3)
-        if practice and code in (94, 95):
-            # The model list was checked before any message: nothing was sent, so the step is unused.
-            try:
-                offered = read_under(slot, ("work", out.name), "models.txt")
-            except FileNotFoundError:
-                offered = ""
+        if practice and code in (94, 95) and not sent_marker(slot, out):
+            # The wrapper stopped before writing sent_at: nothing was sent, so the step is unused.
+            # State first; the optional diagnostics below must not be able to strand the step.
             state["done"].remove(mode)
             del state["failed"]
             write_state(name, state)
-            events.write(f"practice not sent (exit {code}); step left unused\n")
-            print(f"\r\nSTOP: {P.MODELS[practice[0]]} was not offered (exit {code}); no message was sent and "
-                  f"the step is unused. Offered models:\r\n{offered[:1500]}", flush=True)
+            events.write(f"not sent (exit {code}); step left unused\n")
+            try:
+                offered = read_under(slot, ("work", out.name), "models.txt")
+            except Exception:
+                offered = ""
+            why = "the model is not offered" if code == 94 else "model listing failed or the attachment is missing"
+            print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused. "
+                  f"Offered models:\r\n{offered[:1500]}", flush=True)
             raise SystemExit(4)
         if practice:
             # The message was sent: the step is used whatever the verdict. Evidence first, then state.
@@ -1094,7 +1168,11 @@ def main():
             write_state(name, state)
             print(f"\r\nDONE {mode}: firewall closed again and slot sealed. Verdict {verdict}.", flush=True)
             if verdict not in CONTINUE[practice[1]]:
-                print("STOP: do not continue. Send a screenshot for review.", flush=True)
+                if practice[1] == "study":
+                    print("STOP: collection has ended for good (plan: stop on a boundary breach or missing audit "
+                          "evidence). The remaining slots are not collected. Send a screenshot.", flush=True)
+                else:
+                    print("STOP: do not continue. Send a screenshot for review.", flush=True)
                 raise SystemExit(5)
             if practice[1] == "study":
                 left = len(STUDY_ORDER) - STUDY_ORDER.index(name) - 1

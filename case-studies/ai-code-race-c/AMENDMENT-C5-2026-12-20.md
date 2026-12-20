@@ -1,6 +1,11 @@
 # Arm C fifth pre-collection amendment: model, catalog, evidence and study step
 
-**20 December 2026 · Owner approval pending · Review pending · No study answers collected.**
+**20 December 2026 · Owner-approved · Astra GO after seven review rounds · No study answers collected.**
+Live on 20 December, before this was published: the first `claude-attach` attempt stopped
+safely before sending (exit 95, step unused) because `opencode debug config` tried to start
+its own service instead of querying the private server; fixed with `--server` (commit
+`5063f49`, disc ISO-15). Then `claude-attach` and `openai-attach` both passed. The owner's
+billing and account checks before and after the attach steps were OK.
 This amendment records what the live setup checks on 19 December changed, and how the
 ten study answers are collected. The prompt, skeleton, slot order, rubric, scoring, gate
 thresholds, Stage 2 rule and every other rule in the plan and in C3 and C4 stay binding
@@ -207,7 +212,7 @@ checks the account pages, without sharing account details:
 
 ## Order
 
-1. Install the reviewed helper (disc ISO-14), network off.
+1. Install the reviewed helper (disc ISO-15), network off.
 2. The owner does the first billing and account check (section 8).
 3. Run `claude-attach` and `openai-attach`. Both must PASS. Billing check again.
 4. The owner approves publishing the frozen plan, C5 and the prompt SHA-256 (a public

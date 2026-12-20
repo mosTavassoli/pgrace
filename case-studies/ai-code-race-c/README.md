@@ -1,5 +1,8 @@
 # Arm C fixture: overlapping room bookings
 
+**Results (draft, 20 December 2026):** [RESULTS-2026-12-20.md](RESULTS-2026-12-20.md). Ten answers
+collected, eight runnable; no violation observed in their 1,600 race trials. See the run history there.
+
 No sample runner or collection command is enabled. The
 standalone case study uses published pgrace 0.1.0; it is not part of the root
 Maven reactor. `prompt/` is the input skeleton only. Do not send the harness

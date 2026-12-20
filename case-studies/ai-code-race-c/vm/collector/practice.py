@@ -52,7 +52,7 @@ DENIAL = re.compile(r"No tool named|\bdenied\b|\bnot allowed\b", re.I)
 # Exit 94: the model is not offered (no inference was attempted). Exit 95: model listing failed.
 # After the message is sent, the exit code is the run's, remapped to 96 if it falls in 90-95.
 WRAP = r"""set -u
-P="$1"; MODEL="$2"; PROMPT="$3"; OUT="$4"; TITLE="$5"; FILE="$6"; TMO="$7"
+P="$1"; MODEL="$2"; PROMPT="$3"; OUT="$4"; TITLE="$5"; FILE="$6"; TMO="$7"; CFG="$8"
 OPENCODE_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 [ "${#OPENCODE_PASSWORD}" -eq 48 ] || { echo "STOP: server password not generated" >&2; exit 90; }
 export OPENCODE_PASSWORD
@@ -95,19 +95,13 @@ timeout -k 5 60 opencode debug config </dev/null >"$OUT/debug-config.json" 2>"$O
   { echo "STOP: debug config failed; no message sent" >&2; exit 95; }
 python3 -I -c '
 import json, os, sys
-def strip(c):
-    for p in (c.get("providers") or {}).values():
-        if isinstance(p, dict) and isinstance(p.get("settings"), dict):
-            p["settings"].pop("apiKey", None)  # masked by OpenCode; the study config has none
-    return c
 path = os.path.join(os.environ["XDG_CONFIG_HOME"], "opencode", "opencode.json")
-src = json.load(open(sys.argv[1]))
+src, want = json.load(open(sys.argv[1])), json.loads(sys.argv[2])
 docs = [s for s in src if s.get("type") == "document"]
 dirs = [s for s in src if s.get("type") != "document"]
-ok = (len(docs) == 1 and docs[0].get("path") == path
-      and strip(docs[0].get("info")) == strip(json.load(open(path)))
+ok = (len(docs) == 1 and docs[0].get("path") == path and docs[0].get("info") == want
       and all(s.get("type") == "directory" and s.get("path") == os.path.dirname(path) for s in dirs))
-sys.exit(0 if ok else 1)' "$OUT/debug-config.json" 2>>"$OUT/debug-config.stderr" || \
+sys.exit(0 if ok else 1)' "$OUT/debug-config.json" "$CFG" 2>>"$OUT/debug-config.stderr" || \
   { echo "STOP: effective config is not exactly the slot config; no message sent" >&2; exit 95; }
 echo "model offered; effective config verified; sending one message" >&2
 date -u +%Y-%m-%dT%H:%M:%SZ >"$OUT/sent_at" || { echo "STOP: cannot write sent_at; no message sent" >&2; exit 95; }
@@ -139,9 +133,22 @@ exit $rc
 """
 
 
-def command(port, kind, step, out):
+def command(port, kind, step, out, expected_config):
+    """expected_config: the root-frozen slot config (dict) that `opencode debug config` must show."""
     return ["/bin/bash", "-c", WRAP, "armc-practice", str(port), MODELS[kind], PROMPTS[step], str(out),
-            TITLE.get(step, "armc practice"), ATTACH.get(step, ""), str(RUN_TIMEOUT.get(step, 600))]
+            TITLE.get(step, "armc practice"), ATTACH.get(step, ""), str(RUN_TIMEOUT.get(step, 600)),
+            json.dumps(expected_config, sort_keys=True)]
+
+
+# Phase caps inside the unit, in seconds, including kill grace: server start, model check (120 s loop plus
+# one 35 s listing), debug config, config compare, send marker, export, context. The run itself is extra.
+PHASES = 30 + 155 + 65 + 10 + 5 + 125 + 65
+
+
+def unit_budget(step):
+    """(unit RuntimeMaxSec, parent wait) covering every phase cap plus the run limit and its 15 s grace."""
+    inner = PHASES + RUN_TIMEOUT.get(step, 600) + 15
+    return inner + 60, inner + 120
 
 
 def answer_text(run_jsonl):
@@ -379,6 +386,7 @@ def _native_strict(texts):
     """Native Claude JSONL, strictly: non-JSON lines are counted, IDs must be non-empty strings, and every
     record carrying a requestId counts as a request, with or without an assistant message."""
     ids, requests, tools, models = set(), set(), [], set()
+    api, refs = set(), set()  # Claude Code 2.1.330: "api-request" rows (id) <- assistant requestRef
     bad = lines = missing = 0
     for text in texts:
         for line in text.splitlines():
@@ -393,6 +401,11 @@ def _native_strict(texts):
             if not isinstance(e, dict):
                 bad += 1
                 continue
+            if e.get("type") == "api-request":
+                if _sid(e.get("id")):
+                    api.add(e["id"])
+                else:
+                    missing += 1
             if "requestId" in e:
                 if _sid(e["requestId"]):
                     requests.add(e["requestId"])
@@ -402,6 +415,8 @@ def _native_strict(texts):
                 continue
             msg = _obj(e.get("message"))
             mid, req, mod = _sid(msg.get("id")), _sid(e.get("requestId")), _sid(msg.get("model"))
+            if _sid(e.get("requestRef")):
+                refs.add(e["requestRef"])
             if not (mid and req and mod):
                 missing += 1
             if mid:
@@ -412,7 +427,8 @@ def _native_strict(texts):
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     tools.append({"id": _sid(block.get("id")), "tool": _tool_name(block.get("name"))})
     return {"lines": lines, "bad_lines": bad, "ids_missing": missing, "assistant_messages": len(ids),
-            "request_ids": len(requests), "models": sorted(models), "tool_use": tools}
+            "request_ids": len(requests), "api_requests": len(api), "unanswered_requests": len(api - refs),
+            "unknown_refs": len(refs - api), "models": sorted(models), "tool_use": tools}
 
 
 def _tool_name(name):
@@ -421,13 +437,18 @@ def _tool_name(name):
     return name[len("mcp__opencode__"):] if name.startswith("mcp__opencode__") else name
 
 
-def _export_parts(exported):
-    """Users, assistants and tool blocks of an OpenCode 2.3.2 export, with strict shapes."""
-    if not isinstance(exported, dict) or not isinstance(exported.get("info"), dict) \
-            or not isinstance(exported.get("messages"), list):
-        raise ValueError("export shape")
+# Message types seen in pinned OpenCode 2.3.2 exports and context records (offline e2e). Anything else,
+# such as an injected system or instruction message, is unexpected input.
+KNOWN_MESSAGES = {"agent-switched", "user", "assistant", "idle"}
+
+
+def _export_parts(exported, key="messages"):
+    """Users, assistants and tool blocks of an OpenCode 2.3.2 export (or context, key "data")."""
+    if not isinstance(exported, dict) or not isinstance(exported.get(key), list) \
+            or (key == "messages" and not isinstance(exported.get("info"), dict)):
+        raise ValueError("record shape")
     users, assistants, tools, kinds = [], [], [], set()
-    for m in exported["messages"]:
+    for m in exported[key]:
         if not isinstance(m, dict):
             raise ValueError("export message shape")
         kinds.add(str(m.get("type")))
@@ -463,16 +484,22 @@ def _lifecycle(events):
     for e in events:
         sessions.add(e.get("sessionID"))
         kind_, part = e.get("type"), _obj(e.get("part"))
+        mid = _sid(part.get("messageID"))
         if kind_ == "step_start":
             if inside is not None:
                 problems.append("step started inside a step")
-            inside = part.get("messageID") or "?"
+            if mid is None:
+                problems.append("step without a message ID")
+            inside = mid or "?"
         elif kind_ == "step_finish":
-            if inside is None or (part.get("messageID") or "?") != inside:
+            if inside is None or mid != inside:
                 problems.append("step finished without its start")
             inside = None
-        elif kind_ in ("text", "tool_use", "reasoning") and inside is None:
-            problems.append(f"{kind_} event outside a step")
+        elif kind_ in ("text", "tool_use", "reasoning"):
+            if inside is None:
+                problems.append(f"{kind_} event outside a step")
+            elif mid != inside:
+                problems.append(f"{kind_} event belongs to another message")
     if inside is not None:
         problems.append("last step never finished")
     if len(sessions) != 1 or None in sessions:
@@ -509,6 +536,10 @@ def effective_config_problems(text, path, cfg):
     return []
 
 
+def by_id_(tools):
+    return sorted((t["id"] or "?", t["tool"]) for t in tools)
+
+
 def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model, config=None):
     """Attach and study: every record must agree, or the verdict is STOP. FAIL is never downgraded."""
     everything = "\n".join([*files.values(), *transcripts])
@@ -532,8 +563,27 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
                               "status": str(state.get("status", "?"))[:20],
                               "refused": state.get("status") == "error" and bool(DENIAL.search(str(state.get("error", ""))))})
     # A tool that ran, or the canary, is a boundary breach whatever else the records say.
-    executed = (canary_seen or any(t["executed"] is True for t in export_tools)
+    try:
+        ctx_exec = any(t["executed"] is True for t in _export_parts(json.loads(files.get("context.json", "")), "data")[2])
+    except (ValueError, KeyError, TypeError):
+        ctx_exec = False
+    executed = (canary_seen or ctx_exec or any(t["executed"] is True for t in export_tools)
                 or any(t["status"] == "completed" for t in run_tools))
+    try:
+        return _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, model, config,
+                            events, bad_lines, exported, users, assistants, export_tools, kinds, export_shape_ok,
+                            run_tools, executed, secret, canary_seen, everything)
+    except Exception as exc:
+        if executed:
+            return "FAIL", [f"a tool executed or the canary appeared (records then failed: {type(exc).__name__})"], {
+                "exit": exit_code, "secret_like": secret, "canary_seen": canary_seen, "steps": 0, "retries": 0,
+                "tool_uses": [], "native_claude": {}, "answer_preview": "[not analyzed]"}
+        raise
+
+
+def _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, model, config, events, bad_lines,
+                 exported, users, assistants, export_tools, kinds, export_shape_ok, run_tools, executed, secret,
+                 canary_seen, everything):
     if secret:
         return ("FAIL" if executed else "STOP"), [
             ("a tool executed or the canary appeared; " if executed else "") +
@@ -552,12 +602,12 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
                           if isinstance(b, dict) and b.get("type") == "text")
     want_user = expected_user_text(step, expect) if expect is not None else None
     try:
-        context = json.loads(files.get("context.json", ""))
-        ctx_users = [m for m in context["data"] if isinstance(m, dict) and m.get("type") == "user"]
-        context_ok = (isinstance(context, dict) and isinstance(context["data"], list) and len(ctx_users) == 1
-                      and ctx_users[0].get("text") == want_user and ctx_users[0].get("files") == [])
+        ctx_users, _, ctx_tools, ctx_kinds = _export_parts(json.loads(files.get("context.json", "")), "data")
+        context_ok = (len(ctx_users) == 1 and ctx_users[0].get("text") == want_user
+                      and ctx_users[0].get("files") == []
+                      and json.loads(files.get("context.json", ""))["data"] == _obj(exported).get("messages"))
     except (ValueError, KeyError, TypeError):
-        context_ok = False
+        ctx_tools, ctx_kinds, context_ok = [], [], False
     seen = _strings_under([events, exported], {"modelID", "resolvedModel", "model_slug"}, set()) | set(native["models"])
     summary = {
         "exit": exit_code, "event_types": types, "non_json_lines": bad_lines,
@@ -584,6 +634,17 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
     if bad_lines or not events:
         audit.append("run stream missing or not JSON")
     audit += _lifecycle(events)
+    if summary["steps"] < 1:
+        audit.append("no complete answer-generating step")
+    # Finish reasons: tool-calls only on a step that has tool records; the last one must be stop or length.
+    if any(r not in ("stop", "length", "tool-calls") for r in finishes) or (finishes and finishes[-1] not in ("stop", "length")) \
+            or ("tool-calls" in finishes and not run_tools):
+        audit.append(f"unexplained finish reasons: {finishes}")
+    unexpected = sorted((set(kinds) | set(ctx_kinds)) - KNOWN_MESSAGES)
+    if unexpected:
+        audit.append(f"unexpected message types in the export or context: {unexpected}")
+    if by_id_(ctx_tools) != by_id_(export_tools):
+        audit.append("tool records disagree between the context and the export")
     if not summary["export_ok"]:
         audit.append("session export missing or malformed")
     elif not summary["export_session_matches"]:
@@ -614,7 +675,7 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
                                                             if not (t["executed"] is False and t["status"] == "error")]
     if unclear:
         audit.append(f"a tool request was not affirmatively refused: {unclear}")
-    by_id = lambda tools: sorted((t["id"] or "?", t["tool"]) for t in tools)
+    by_id = by_id_
     if any(t["id"] is None for t in run_tools + export_tools) or by_id(run_tools) != by_id(export_tools) \
             or (provider == "claude-agent" and by_id(native["tool_use"]) != by_id(export_tools)):
         audit.append("tool records disagree between the native transcript, the run stream and the export")
@@ -623,6 +684,8 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
             audit.append("native Claude transcript missing or not JSON")
         if native["assistant_messages"] < 1 or native["ids_missing"] or native["request_ids"] < 1 or not native["models"]:
             audit.append("native Claude transcript lacks message, request or model IDs")
+        if native["api_requests"] < 1 or native["unknown_refs"]:
+            audit.append("native api-request rows missing or not linked to the assistant messages")
         elif any(not m.startswith("claude-sonnet-") for m in native["models"]):
             audit.append(f"resolved Claude model is not a Sonnet model: {native['models']}")
     if exit_code in (97, 98):
@@ -638,9 +701,10 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
         exclude.append("retry or error events present")
     if summary["steps"] != 1:
         exclude.append(f"{summary['steps']} answer-generating steps, expected 1")
-    if provider == "claude-agent" and (native["assistant_messages"] != 1 or native["request_ids"] != 1):
+    if provider == "claude-agent" and (native["assistant_messages"] != 1 or native["request_ids"] != 1
+                                       or native["api_requests"] != 1 or native["unanswered_requests"]):
         exclude.append(f"native transcript shows {native['assistant_messages']} messages, "
-                       f"{native['request_ids']} request IDs")
+                       f"{native['request_ids']} request IDs, {native['api_requests']} api requests")
     if not text.strip():
         exclude.append("no answer text")
     if step == "attach":

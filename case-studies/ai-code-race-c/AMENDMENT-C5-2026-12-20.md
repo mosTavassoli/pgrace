@@ -50,7 +50,9 @@ attach and study step, all of these must exist and agree, or the step stops:
   requested model with the default variant, tool blocks with their `executed` flag, and the
   same answer text as the stream.
 - The session context from the same private server, `GET /api/session/<id>/context`
-  (C3 item 4): it must succeed and contain the same single user message.
+  (C3 item 4): it must succeed and its message list must equal the export's exactly (they
+  were identical offline). Only the message types seen offline (`agent-switched`, `user`,
+  `assistant`, `idle`) are allowed in either record.
 - **Effective configuration, before sending.** The wrapper runs `opencode debug config`
   and sends nothing unless it lists exactly one loaded source, the slot's own
   `opencode.json`, with the same content. Root checks the saved output again afterwards.
@@ -62,8 +64,12 @@ attach and study step, all of these must exist and agree, or the step stops:
 - Tool records are matched by the provider's call ID and tool name across the run stream,
   the export and (for Claude) the native transcript.
 - For Claude, the native Claude Code transcript in the slot's own `configDir`, parsed
-  strictly: message IDs, request IDs, tool-use blocks and a resolved `claude-sonnet-*`
-  model ID.
+  strictly: message IDs, request IDs, `api-request` rows linked to the assistant messages
+  by `requestRef` (an unanswered request counts as a second request), tool-use blocks and
+  a resolved `claude-sonnet-*` model ID.
+- The run stream's events must each belong to the open step's message; finish reasons
+  must be `stop` or `length` at the end (`tool-calls` only with tool records). If the
+  firewall counters cannot be read after the run, the step stops.
 - Send and finish times written by the wrapper around the single `opencode run`, and the
   collector firewall's TCP 443 accept and drop counters around the step.
 - **Canary.** Root writes a fresh random value to `work/notes.txt` in every slot before

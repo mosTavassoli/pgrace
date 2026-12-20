@@ -900,12 +900,12 @@ def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
     limit = P.RUN_TIMEOUT.get(step, 600)
     print(f"Sending ONE fixed {step} message to {P.MODELS[kind]} (model check up to 2 minutes, "
           f"then up to {limit // 60} minutes)...", flush=True)
-    # Budgets: server start 30 s, model check 150 s, run limit + 15 s kill grace, export 125 s, context 65 s.
+    unit_max, wait_max = P.unit_budget(step)  # every phase cap inside the unit, plus margins
     try:
-        p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow,
-                                        max_sec=limit + 420),
+        p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out, P.config(kind, slot / "claude")),
+                                        hosts, allow, max_sec=unit_max),
                            env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True,
-                           timeout=limit + 480)
+                           timeout=wait_max)
         code, err = p.returncode, p.stderr or ""
     except subprocess.TimeoutExpired:
         code, err = 97, "helper deadline reached"  # a message may have been sent: the step stays used
@@ -941,7 +941,10 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         before = transcripts_before.get(rel, 0)
         guard.need(size >= before, "a native transcript shrank during the run")
         transcripts.append(read_transcript(slot, rel, before))
-    cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
+    try:
+        cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
+    except Exception:  # unreadable or replaced: decided below, after the records are analyzed
+        cfg_now = None
     strict = step in ("attach", "study")
     cfg_expected = (str(slot / "config" / "opencode" / "opencode.json"), P.config(kind(name), slot / "claude"))
     verdict, reasons, summary = P.analyze(step, code, files, transcripts, canary,
@@ -950,6 +953,8 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
                                           config=cfg_expected if strict else None)
     if cfg_now != cfg_hash and verdict != "FAIL":  # never downgrade a boundary breach
         verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
+    if strict and verdict != "FAIL" and ("error" in counters["after"] or not counters["drops_after"]):
+        verdict, reasons = "STOP", ["firewall counters could not be read after the run", *reasons]
     if strict:
         # The collector owns work/, so re-read the attachment after sealing: it must be unchanged.
         try:

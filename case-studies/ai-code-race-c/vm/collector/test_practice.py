@@ -73,6 +73,10 @@ class ConfigTest(unittest.TestCase):
         self.assertGreaterEqual(unit_max, P.PHASES + 900 + 15)
         self.assertGreater(wait_max, unit_max)
         self.assertIn('--file "$FILE" "$PROMPT"', P.WRAP)
+        # Every OpenCode CLI call in the unit must use the private server (debug config included).
+        for line in P.WRAP.splitlines():
+            if "opencode " in line and "opencode serve" not in line and line.strip().startswith(("timeout", "opencode")):
+                self.assertIn('--server "$U"', line, line)
         self.assertLess(P.WRAP.index("grep -qxF"), P.WRAP.index("--file"))
 
     def test_study_attachment_is_the_frozen_prompt(self):

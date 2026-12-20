@@ -92,7 +92,9 @@ if [ -n "$FILE" ]; then
 fi
 # Effective configuration, verified before sending: exactly one loaded source, the slot's own
 # opencode.json, with the same content (plan: audit managed, global and ancestor sources).
-timeout -k 5 60 opencode debug config </dev/null >"$OUT/debug-config.json" 2>"$OUT/debug-config.stderr" || \
+# --server: ask the private server that will send the message. Without it the CLI tries to start its own
+# background service, which the unit blocks (guest claude-02 attach attempt, 20 December: exit 95, not sent).
+timeout -k 5 60 opencode debug config --server "$U" </dev/null >"$OUT/debug-config.json" 2>"$OUT/debug-config.stderr" || \
   { echo "STOP: debug config failed; no message sent" >&2; exit 95; }
 python3 -I -c '
 import json, os, sys

@@ -36,7 +36,7 @@ foreach ($m in [regex]::Matches($updater, '(?m)^([a-z_]+\.py) (?:[0-9a-f]{64}|ab
     if ($actual -ne $m.Groups[2].Value) { throw "update-signin.sh pins a different $($m.Groups[1].Value)." }
 }
 if ($updater -notmatch "(?m)^models\.json (?:[0-9a-f]{64}|absent) $($pins['models.json'])$") { throw 'update-signin.sh does not pin the catalog.' }
-if ($updater -notmatch "(?m)^PROMPT\.txt absent $($pins['PROMPT.txt'])$") { throw 'update-signin.sh does not pin PROMPT.txt.' }
+if ($updater -notmatch "(?m)^PROMPT\.txt (?:[0-9a-f]{64}|absent) $($pins['PROMPT.txt'])$") { throw 'update-signin.sh does not pin PROMPT.txt.' }
 $image = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $image.FileSystemsToCreate = 4 # UDF
 $image.VolumeName = 'ARMC_SIGNIN'

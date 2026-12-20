@@ -40,12 +40,17 @@ Transfer to the host uses the same approved channel as the export (`../collector
 
 1. Hyper-V: VM network adapter **Not connected**; **Enhanced Session off** (View menu, unchecked);
    start the VM; insert `armc-stage2-N.iso`.
-2. In the VM:
+2. In the VM, verify the disc **before** running anything from it:
    ```
    sudo umount -l /dev/sr0; sudo mount -o ro /dev/sr0 /mnt/s8
+   sha256sum /mnt/s8/SHA256SUMS
+   (cd /mnt/s8 && sha256sum -c SHA256SUMS)
+   ```
+   The first hash must equal the reviewed value given with the disc; every file must say `OK`. Only then:
+   ```
    bash /mnt/s8/stage2.sh run
    ```
-   The first line shows `Disc SHA256SUMS: …`; it must equal the reviewed value. Checks before the Maven
+   Checks before the Maven
    command may stop and be repeated after a fix; the Maven command itself runs once. Wait (about an
    hour). Screenshot the last lines (`ARCHIVE SHA-256 …` and the summary).
 3. Windows, admin PowerShell:

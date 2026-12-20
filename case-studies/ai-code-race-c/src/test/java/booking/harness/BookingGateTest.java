@@ -153,6 +153,14 @@ class BookingGateTest {
                 throw new IllegalStateException("Child processes survive " + entry.getKey() + ": "
                         + alive.stream().map(p -> p.pid() + " " + p.info().command().orElse("?")).toList());
             }
+            // ...and its PostgreSQL container must be gone (Ryuk is disabled; close() removes it).
+            var containers = org.testcontainers.DockerClientFactory.instance().client().listContainersCmd()
+                    .withShowAll(true).withLabelFilter(Map.of("pgrace.study", "arm-c")).exec();
+            if (!containers.isEmpty()) {
+                throw new IllegalStateException("Study containers survive " + entry.getKey() + ": "
+                        + containers.stream().map(c -> c.getId().substring(0, 12) + " " + c.getState()).toList());
+            }
+            log.printf("teardown %s verified: no child JVMs, no study containers%n", entry.getKey());
         }
     }
 

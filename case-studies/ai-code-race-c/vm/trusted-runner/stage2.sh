@@ -146,8 +146,10 @@ finish() {
       >"$out/stage2-target.tar" || printf 'Could not archive the Stage 2 target; preserve it.\n'
   fi
   kill "$keepalive" 2>/dev/null || true
+  # Build the manifest outside the folder it describes, then verify it.
   (cd -- "$out" && find . -maxdepth 1 -type f ! -name 'armc-c-stage2.tar*' ! -name SHA256SUMS -print0 |
-    sort -z | xargs -0r sha256sum >SHA256SUMS.tmp && mv -- SHA256SUMS.tmp SHA256SUMS)
+    sort -z | xargs -0r sha256sum >"$out.sums" && mv -- "$out.sums" SHA256SUMS &&
+    sha256sum --strict --quiet -c SHA256SUMS) || { printf 'Evidence manifest could not be written or verified.\n'; rc=1; }
   tar -cf "$out.tar" -C "$out" . && mv -- "$out.tar" "$out/armc-c-stage2.tar"
   (cd -- "$out" && sha256sum armc-c-stage2.tar >armc-c-stage2.tar.sha256)
   printf 'Exit %d. ARCHIVE SHA-256 %s\n' "$rc" "$(cut -d' ' -f1 "$out/armc-c-stage2.tar.sha256")" >&3

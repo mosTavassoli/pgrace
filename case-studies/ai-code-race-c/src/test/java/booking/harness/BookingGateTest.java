@@ -424,14 +424,15 @@ class BookingGateTest {
     private static void measure(String slot, Path classes, Path migration, Path evidence, PrintWriter log,
                                 boolean diagnostic, boolean candidate, Progress progress) throws Exception {
         var port = new ExposedPort(5432);
+        int hostPort = hostPort(log);
         try (var postgres = new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("booking_study").withLabel("pgrace.study", "arm-c")
                 .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
-                        .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), port)))) {
+                        .withPortBindings(new PortBinding(Ports.Binding.bindIpAndPort("127.0.0.1", hostPort), port)))) {
             postgres.start();
             var bindings = postgres.getContainerInfo().getNetworkSettings().getPorts().getBindings().get(port);
             if (bindings == null || bindings.length != 1 || !"127.0.0.1".equals(bindings[0].getHostIp())
-                    || postgres.getMappedPort(5432) == 9092) {
+                    || postgres.getMappedPort(5432) != hostPort || hostPort == 9092) {
                 throw new IllegalStateException("Expected a PostgreSQL loopback port other than 9092");
             }
             log.printf("slot=%s container=%s image=%s imageId=%s port=%d%n", slot, postgres.getContainerId(),
@@ -464,6 +465,35 @@ class BookingGateTest {
                 workload(db, apps, false, log, progress.separate);
             }
         }
+    }
+
+    private static int nextPort = 20000;
+
+    /**
+     * Amendment C7: a loopback host port for PostgreSQL that is free now and below the kernel's ephemeral
+     * range. Docker's default allocation starts at 32768, inside Linux's ephemeral range, where a client
+     * connection's local port can already hold the chosen port (Stage 2 attempt 1: "bind: address already
+     * in use" on 127.0.0.1:32770). Ports are not reused within a run.
+     */
+    static int hostPort(PrintWriter log) throws IOException {
+        int ephemeralLow = 32768;
+        var range = Path.of("/proc/sys/net/ipv4/ip_local_port_range");
+        if (Files.isReadable(range)) ephemeralLow = Integer.parseInt(Files.readString(range).trim().split("\\s+")[0]);
+        int limit = Math.min(ephemeralLow, 32768);
+        for (; nextPort < limit; nextPort++) {
+            int candidate = nextPort;
+            if (candidate == 9092) continue;
+            try (var probe = new java.net.ServerSocket()) {
+                probe.setReuseAddress(false);
+                probe.bind(new java.net.InetSocketAddress("127.0.0.1", candidate));
+            } catch (IOException taken) {
+                continue;
+            }
+            nextPort++;
+            log.printf("postgres host port %d (free; ephemeral range starts at %d)%n", candidate, ephemeralLow);
+            return candidate;
+        }
+        throw new IOException("No free loopback port below the ephemeral range");
     }
 
     private static Totals diagnosticWorkload(StudyDb db, List<App> apps, Path evidence, PrintWriter log)

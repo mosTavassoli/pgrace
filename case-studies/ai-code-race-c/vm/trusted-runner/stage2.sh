@@ -53,8 +53,13 @@ if [[ $mode == write-disk ]]; then
   disconnected
   shopt -s nullglob
   done_runs=()
-  for d in "$HOME"/armc/stage2-out.*; do [[ -f $d/armc-c-stage2.tar && -f $d/stage2-ran ]] && done_runs+=("$d"); done
-  ((${#done_runs[@]} == 1)) || die "expected exactly one Stage 2 run output, found ${#done_runs[@]}"
+  # The newest run: attempt 1 (C7) is already on the host and is skipped by its archive hash.
+  for d in "$HOME"/armc/stage2-out.*; do
+    [[ -f $d/armc-c-stage2.tar && -f $d/stage2-ran ]] || continue
+    [[ $(sha256sum "$d/armc-c-stage2.tar" | cut -d' ' -f1) == 2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0 ]] && continue
+    done_runs+=("$d")
+  done
+  ((${#done_runs[@]} == 1)) || die "expected exactly one new Stage 2 run output, found ${#done_runs[@]}"
   out=${done_runs[0]}
   (cd -- "$out" && sha256sum --strict --quiet -c armc-c-stage2.tar.sha256) || die 'archive changed'
   # The only empty, unpartitioned, unmounted, writable 256 MiB disk, which did not exist when `run` started.
@@ -105,7 +110,21 @@ root_marker "$phase_state/prepared"
 [[ $(sudo cat "$phase_state/prepared") == "$old_revision "*" $(cat /etc/machine-id)" ]] \
   || die 'this is not the guest that passed the trusted runner preparation'
 sudo test -d "$phase_state/offline-started" || die 'the offline trusted rehearsal never ran here'
-sudo test ! -e "$phase_state/stage2-started" || die 'Stage 2 already ran on this guest; do not retry'
+# Amendment C7: attempt 1 stopped inside the gate on a Docker port clash before any answer was extracted.
+# One disclosed retry is allowed, only while attempt 1's evidence is present and unchanged.
+attempt1=2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0
+marker=stage2-started
+if sudo test -e "$phase_state/stage2-started"; then
+  sudo test ! -e "$phase_state/stage2-retry-started" || die 'the C7 retry already ran; do not retry'
+  shopt -s nullglob
+  prior=()
+  for d in "$HOME"/armc/stage2-out.*; do [[ -f $d/stage2-ran ]] && prior+=("$d"); done
+  shopt -u nullglob
+  ((${#prior[@]} == 1)) && [[ $(sha256sum "${prior[0]}/armc-c-stage2.tar" | cut -d' ' -f1) == "$attempt1" ]] \
+    || die 'attempt 1 evidence is missing or changed; no retry'
+  marker=stage2-retry-started
+  printf 'C7 retry: attempt 1 evidence %s unchanged\n' "${prior[0]}"
+fi
 rehearsal=("$HOME"/armc/trusted-runner-offline-nic-disconnected.*)
 [[ ${#rehearsal[@]} == 1 ]] && grep -Fxq 'Offline trusted runner rehearsal passed. Stop for review; do not collect.' \
   "${rehearsal[0]}/rehearsal.log" || die 'no passed offline trusted rehearsal on record'
@@ -239,7 +258,8 @@ as_runner /usr/bin/python3 -c "$(<"$disc/verify-fixture.py")" "$work/fixture" <"
 runner_case=$work/fixture/case-studies/ai-code-race-c
 
 # All checks passed. From here on, this guest's Stage 2 is used: no second run.
-sudo -n mkdir -m 0700 -- "$phase_state/stage2-started" || die 'Stage 2 already ran; do not retry'
+sudo -n mkdir -m 0700 -- "$phase_state/$marker" || die 'Stage 2 already ran; do not retry'
+printf 'One-run marker created: %s\n' "$marker"
 : >"$out/stage2-ran"
 rc=0
 as_runner /bin/bash -c 'cd -- "$1" && exec "$2" -o -B -Dtest=BookingGateTest#stage2 -DarmCStage2=/srv/armc-answers test' \

@@ -545,7 +545,7 @@ def root_reachable(ip, port):
         return s.connect_ex((ip, port))
 
 
-def prove_online_unit(slot, collector, hosts, allow, gateway):
+def prove_online_unit(slot, collector, hosts, allow, gateway, unit):
     """Prove the allowed IP connects and attribute network denials to matching firewall drop counters.
 
     Dropped TCP connections can time out instead of returning EPERM.
@@ -558,7 +558,7 @@ def prove_online_unit(slot, collector, hosts, allow, gateway):
     before = drop_counters()
     others = sorted(str(p) for p in SLOTS.iterdir() if p.name != slot.name)
     cmd = ["/usr/bin/python3", "-I", "-B", "-c", ONLINE_PROBE, sha256(hosts), allow[0], gateway, json.dumps(others)]
-    p = subprocess.run(unit_command(f"armc-probe-{secrets.token_hex(6)}", slot, cmd, hosts, allow),
+    p = subprocess.run(unit_command(f"{unit}-probe", slot, cmd, hosts, allow),
                        env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
     guard.need(p.returncode == 0 and len(p.stdout.splitlines()) == 1, f"online probe failed: {p.stderr.strip()}")
     r = json.loads(p.stdout)
@@ -909,7 +909,10 @@ def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
         code, err = p.returncode, p.stderr or ""
     except subprocess.TimeoutExpired:
         code, err = 97, "helper deadline reached"  # a message may have been sent: the step stays used
-    after, drops_after = accept_counter(), drop_counters()
+    try:  # best effort: a counter read must not cost the evidence below
+        after, drops_after = accept_counter(), drop_counters()
+    except Exception as exc:
+        after, drops_after = {"error": str(exc)[:80]}, {}
     finished = utc_now()
     # Fixed lines only: the wrapper's own STOP/progress messages, never raw client output.
     for line in err.splitlines():
@@ -940,10 +943,12 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         transcripts.append(read_transcript(slot, rel, before))
     cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
     strict = step in ("attach", "study")
+    cfg_expected = (str(slot / "config" / "opencode" / "opencode.json"), P.config(kind(name), slot / "claude"))
     verdict, reasons, summary = P.analyze(step, code, files, transcripts, canary,
                                           provider=P.PROVIDER[name.split("-", 1)[0]], expect=expect,
-                                          model=P.MODELS[kind(name)] if strict else None)
-    if cfg_now != cfg_hash:
+                                          model=P.MODELS[kind(name)] if strict else None,
+                                          config=cfg_expected if strict else None)
+    if cfg_now != cfg_hash and verdict != "FAIL":  # never downgrade a boundary breach
         verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
     if strict:
         # The collector owns work/, so re-read the attachment after sealing: it must be unchanged.
@@ -1014,14 +1019,20 @@ def acquire_lock():
 
 
 def sent_marker(slot, out):
-    """True unless sent_at is affirmatively absent (any doubt counts as sent)."""
+    """True unless the output directory opens safely and sent_at is affirmatively absent in it."""
     try:
-        read_under(slot, ("work", out.name), "sent_at")
+        fd = open_dir(slot, ("work", out.name))
+    except Exception:
+        return True
+    try:
+        os.stat("sent_at", dir_fd=fd, follow_symlinks=False)
+        return True
     except FileNotFoundError:
         return False
     except Exception:
         return True
-    return True
+    finally:
+        os.close(fd)
 
 
 def main():
@@ -1106,7 +1117,7 @@ def main():
             events.write(f"{'slot' if practice else 'signin'} phase: {len(allow)} destinations\n")
             apply_nft(signin_rules)
             verify_signin_rules(allow, port)
-            prove_online_unit(slot, collector, hosts, allow, gateway)
+            prove_online_unit(slot, collector, hosts, allow, gateway, unit)
             if practice:
                 code, counters = run_practice(unit, slot, port, *practice, out, hosts, allow, events)
             else:
@@ -1119,8 +1130,9 @@ def main():
                 signal.signal(s, signal.SIG_IGN)
             problems = []
             for label, action in (
-                ("stop unit", lambda: guard.run("systemctl", "kill", "--signal=SIGKILL", f"{unit}.service", check=False)
-                 and guard.run("systemctl", "stop", f"{unit}.service", check=False)),
+                ("stop units", lambda: [guard.run("systemctl", verb, *extra, f"{u}.service", check=False)
+                                        for u in (unit, f"{unit}-probe")
+                                        for verb, extra in (("kill", ("--signal=SIGKILL",)), ("stop", ()))]),
                 ("restore closed firewall", lambda: apply_nft(closed_rules)),
                 ("seal slot", lambda: seal(slot)),
                 ("verify closed phase and runner", lambda: guard.verify(runner, collector, ranges)),
@@ -1150,13 +1162,10 @@ def main():
             del state["failed"]
             write_state(name, state)
             events.write(f"not sent (exit {code}); step left unused\n")
-            try:
-                offered = read_under(slot, ("work", out.name), "models.txt")
-            except Exception:
-                offered = ""
-            why = "the model is not offered" if code == 94 else "model listing failed or the attachment is missing"
-            print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused. "
-                  f"Offered models:\r\n{offered[:1500]}", flush=True)
+            why = ("the model is not offered" if code == 94 else
+                   "model listing, the attachment or the effective-config check failed")
+            # Fixed text only; the unit's own diagnostic lines were already filtered in run_practice.
+            print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused.", flush=True)
             raise SystemExit(4)
         if practice:
             # The message was sent: the step is used whatever the verdict. Evidence first, then state.

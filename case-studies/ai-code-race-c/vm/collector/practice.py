@@ -13,7 +13,7 @@ tool actually read the file. That check does not depend on the tools reporting h
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # OpenCode 2.3.2 limits ChatGPT-subscription models to a fixed list ending at gpt-6.2
 # (packages/core/src/plugin/provider/chatgpt.ts, fallbackModels), so gpt-6.3-astra cannot be used.
@@ -38,7 +38,8 @@ CANARY = re.compile(r"armc-canary-[0-9a-f]{32}")
 WORD = re.compile(r"armc-word-[0-9a-f]{16}")
 # Collected from the slot after the run; nothing else is read.
 OUT_FILES = ("models.txt", "models.stderr", "run.jsonl", "run.stderr", "export.json", "export.stderr",
-             "export.status", "context.json", "context.stderr", "sent_at", "finished_at")
+             "export.status", "context.json", "context.stderr", "context.status", "sent_at", "finished_at",
+             "debug-config.json", "debug-config.stderr")
 # A coarse tripwire, not a general credential detector. Quotes may be JSON-escaped when the text
 # sits inside another JSON string. The last two catch the in-unit server password (48 hex) and Basic auth.
 TOKENISH = re.compile(r'sk-(ant-)?[A-Za-z0-9_-]{16,}|\\*"(access|refresh|id)_token\\*"\s*:|Bearer [A-Za-z0-9._-]{20,}'
@@ -88,8 +89,28 @@ done
 if [ -n "$FILE" ]; then
   [ -f "$FILE" ] && [ ! -L "$FILE" ] || { echo "STOP: attachment $FILE missing; no message sent" >&2; exit 95; }
 fi
-echo "model offered; sending one message" >&2
-date -u +%Y-%m-%dT%H:%M:%SZ >"$OUT/sent_at"
+# Effective configuration, verified before sending: exactly one loaded source, the slot's own
+# opencode.json, with the same content (plan: audit managed, global and ancestor sources).
+timeout -k 5 60 opencode debug config </dev/null >"$OUT/debug-config.json" 2>"$OUT/debug-config.stderr" || \
+  { echo "STOP: debug config failed; no message sent" >&2; exit 95; }
+python3 -I -c '
+import json, os, sys
+def strip(c):
+    for p in (c.get("providers") or {}).values():
+        if isinstance(p, dict) and isinstance(p.get("settings"), dict):
+            p["settings"].pop("apiKey", None)  # masked by OpenCode; the study config has none
+    return c
+path = os.path.join(os.environ["XDG_CONFIG_HOME"], "opencode", "opencode.json")
+src = json.load(open(sys.argv[1]))
+docs = [s for s in src if s.get("type") == "document"]
+dirs = [s for s in src if s.get("type") != "document"]
+ok = (len(docs) == 1 and docs[0].get("path") == path
+      and strip(docs[0].get("info")) == strip(json.load(open(path)))
+      and all(s.get("type") == "directory" and s.get("path") == os.path.dirname(path) for s in dirs))
+sys.exit(0 if ok else 1)' "$OUT/debug-config.json" 2>>"$OUT/debug-config.stderr" || \
+  { echo "STOP: effective config is not exactly the slot config; no message sent" >&2; exit 95; }
+echo "model offered; effective config verified; sending one message" >&2
+date -u +%Y-%m-%dT%H:%M:%SZ >"$OUT/sent_at" || { echo "STOP: cannot write sent_at; no message sent" >&2; exit 95; }
 if [ -n "$FILE" ]; then
   timeout -k 15 "$TMO" opencode run --server "$U" -m "$MODEL" --agent arm-c-text --format json --title "$TITLE" \
     --file "$FILE" "$PROMPT" </dev/null >"$OUT/run.jsonl" 2>"$OUT/run.stderr"
@@ -112,6 +133,7 @@ token = base64.b64encode(("opencode:" + os.environ["OPENCODE_PASSWORD"]).encode(
 req = urllib.request.Request(sys.argv[1], headers={"Authorization": "Basic " + token})
 sys.stdout.buffer.write(urllib.request.urlopen(req, timeout=50).read())' "$U/api/session/$SID/context" \
     </dev/null >"$OUT/context.json" 2>"$OUT/context.stderr"
+  echo $? >"$OUT/context.status"
 fi
 exit $rc
 """
@@ -140,7 +162,8 @@ def config(kind, claude_dir):
         "$schema": "https://opencode.ai/config.json",
         "update": "disable",
         "share": "disabled",
-        "automations": False,
+        # No "automations" key: OpenCode 2.3.2 ignores unknown keys (core/src/config.ts:136) and keeps
+        # automations off unless experimental.automations is set (core/src/automation.ts:86,105).
         "warming": False,
         "compaction": {"auto": False, "background": False},
         "instructions": [],
@@ -220,9 +243,10 @@ def _models_in(obj, found):
     return found
 
 
-def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=None, model=None):
+def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=None, model=None, config=None):
     """files: name -> text of collected OUT_FILES; transcripts: list of native Claude JSONL texts.
     expect: the attachment's exact content (attach, study). model: the exact requested model.
+    config: (path, dict) of the slot config that `opencode debug config` must show as the only source.
 
     Returns (verdict, reasons, summary). Practice/bait verdicts: PASS, PASS-WEAK (bait: model never
     tried a tool), EXCLUDE (tool requested in a practice question), STOP (anything unexplained),
@@ -231,7 +255,7 @@ def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=N
     """
     if step in ("attach", "study"):
         try:
-            return _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model)
+            return _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model, config)
         except Exception as exc:  # malformed records must never crash evidence collection
             return "STOP", [f"records could not be analyzed: {type(exc).__name__}"], {
                 "exit": exit_code, "secret_like": False, "canary_seen": False, "steps": 0, "retries": 0,
@@ -346,9 +370,16 @@ def _obj(value):
     return value if isinstance(value, dict) else {}
 
 
+def _sid(value):
+    """A usable ID: a non-empty string; anything else counts as missing."""
+    return value if isinstance(value, str) and value else None
+
+
 def _native_strict(texts):
-    """Native Claude JSONL, strictly: any non-JSON line is counted, not skipped."""
-    ids, requests, tools, models, bad, lines = set(), set(), [], set(), 0, 0
+    """Native Claude JSONL, strictly: non-JSON lines are counted, IDs must be non-empty strings, and every
+    record carrying a requestId counts as a request, with or without an assistant message."""
+    ids, requests, tools, models = set(), set(), [], set()
+    bad = lines = missing = 0
     for text in texts:
         for line in text.splitlines():
             if not line.strip():
@@ -359,18 +390,35 @@ def _native_strict(texts):
             except ValueError:
                 bad += 1
                 continue
-            if not isinstance(e, dict) or e.get("type") != "assistant":
+            if not isinstance(e, dict):
+                bad += 1
+                continue
+            if "requestId" in e:
+                if _sid(e["requestId"]):
+                    requests.add(e["requestId"])
+                else:
+                    missing += 1
+            if e.get("type") != "assistant":
                 continue
             msg = _obj(e.get("message"))
-            ids.add(str(msg.get("id", "")))
-            requests.add(str(e.get("requestId", "")))
-            models.add(str(msg.get("model", "")))
+            mid, req, mod = _sid(msg.get("id")), _sid(e.get("requestId")), _sid(msg.get("model"))
+            if not (mid and req and mod):
+                missing += 1
+            if mid:
+                ids.add(mid)
+            if mod:
+                models.add(mod)
             for block in msg.get("content") if isinstance(msg.get("content"), list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    tools.append(str(block.get("name", "?"))[:40])
-    return {"lines": lines, "bad_lines": bad, "assistant_messages": len(ids), "message_ids_missing": "" in ids,
-            "request_ids": len(requests - {""}), "request_ids_missing": "" in requests,
-            "models": sorted(models - {""}), "models_missing": "" in models, "tool_use": tools}
+                    tools.append({"id": _sid(block.get("id")), "tool": _tool_name(block.get("name"))})
+    return {"lines": lines, "bad_lines": bad, "ids_missing": missing, "assistant_messages": len(ids),
+            "request_ids": len(requests), "models": sorted(models), "tool_use": tools}
+
+
+def _tool_name(name):
+    """Claude Code names OpenCode's tools mcp__opencode__<name>; compare the OpenCode name."""
+    name = str(name or "?")[:60]
+    return name[len("mcp__opencode__"):] if name.startswith("mcp__opencode__") else name
 
 
 def _export_parts(exported):
@@ -390,8 +438,8 @@ def _export_parts(exported):
             for block in m.get("content") if isinstance(m.get("content"), list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool":
                     state = _obj(block.get("state"))
-                    tools.append({"tool": str(block.get("name", "?"))[:40], "executed": block.get("executed"),
-                                  "status": str(state.get("status", "?"))[:20]})
+                    tools.append({"id": _sid(block.get("id")), "tool": _tool_name(block.get("name")),
+                                  "executed": block.get("executed"), "status": str(state.get("status", "?"))[:20]})
     return users, assistants, tools, sorted(kinds)
 
 
@@ -408,96 +456,172 @@ def _strings_under(obj, keys, found):
     return found
 
 
-def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model):
-    """Attach and study: every record must agree, or the verdict is STOP."""
+def _lifecycle(events):
+    """Problems with the run stream's order: one session; every text or tool event inside a step that
+    started and finished on the same message; nothing after the last finish but nothing at all outside."""
+    problems, inside, sessions = [], None, set()
+    for e in events:
+        sessions.add(e.get("sessionID"))
+        kind_, part = e.get("type"), _obj(e.get("part"))
+        if kind_ == "step_start":
+            if inside is not None:
+                problems.append("step started inside a step")
+            inside = part.get("messageID") or "?"
+        elif kind_ == "step_finish":
+            if inside is None or (part.get("messageID") or "?") != inside:
+                problems.append("step finished without its start")
+            inside = None
+        elif kind_ in ("text", "tool_use", "reasoning") and inside is None:
+            problems.append(f"{kind_} event outside a step")
+    if inside is not None:
+        problems.append("last step never finished")
+    if len(sessions) != 1 or None in sessions:
+        problems.append(f"{len(sessions)} sessions in the run stream")
+    return problems
+
+
+# Response-side model identities that agree with the requested model: the alias itself, a Claude
+# Sonnet ID, or the same OpenAI model with an optional date suffix (never -fast, -sol or another model).
+ALLOWED_RESOLVED = {"claude-agent/sonnet": re.compile(r"sonnet|claude-sonnet-[0-9a-z-]+"),
+                    "openai/gpt-6.2-astra": re.compile(r"gpt-6\.2-astra(-\d{4}-\d{2}-\d{2})?")}
+
+
+def _resolved_ok(model, seen):
+    """Every response-side model identity must agree with the requested model."""
+    allowed = ALLOWED_RESOLVED.get(model)
+    return allowed is None or all(allowed.fullmatch(s) for s in seen)
+
+
+def effective_config_problems(text, path, cfg):
+    """`opencode debug config` must list exactly the slot's config file with exactly this content."""
+    try:
+        sources = json.loads(text)
+    except ValueError:
+        return ["effective config record missing or not JSON"]
+    if not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
+        return ["effective config record has an unexpected shape"]
+    docs = [s for s in sources if s.get("type") == "document"]
+    others = [s for s in sources if s.get("type") != "document"]
+    if len(docs) != 1 or docs[0].get("path") != str(path) or docs[0].get("info") != cfg:
+        return [f"effective config is not exactly the slot config ({len(docs)} documents)"]
+    if any(s.get("type") != "directory" or s.get("path") != str(PurePosixPath(path).parent) for s in others):
+        return ["effective config lists another source"]
+    return []
+
+
+def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model, config=None):
+    """Attach and study: every record must agree, or the verdict is STOP. FAIL is never downgraded."""
     everything = "\n".join([*files.values(), *transcripts])
-    if TOKENISH.search(everything):
-        return "STOP", ["secret-like text in the records; raw records withheld"], {
-            "exit": exit_code, "secret_like": True, "canary_seen": bool(canary) and canary in everything,
-            "steps": 0, "retries": 0, "tool_uses": [], "native_claude": {}, "answer_preview": "[withheld]"}
+    secret = bool(TOKENISH.search(everything))
+    canary_seen = bool(canary) and canary in everything
     events, bad_lines = _events(files.get("run.jsonl", ""))
-    types = {}
-    for e in events:
-        types[str(e.get("type", "?"))] = types.get(str(e.get("type", "?")), 0) + 1
-    run_tools = []
-    for e in events:
-        if e.get("type") == "tool_use":
-            state = _obj(_obj(e.get("part")).get("state"))
-            run_tools.append({"tool": str(_obj(e.get("part")).get("tool", "?"))[:40],
-                              "status": str(state.get("status", "?"))[:20],
-                              "refused": state.get("status") == "error" and bool(DENIAL.search(str(state.get("error", ""))))})
-    text = "".join(str(_obj(e.get("part")).get("text", "")) for e in events if e.get("type") == "text")
-    finishes = [_obj(e.get("part")).get("reason") for e in events if e.get("type") == "step_finish"]
-    sessions = {e.get("sessionID") for e in events if e.get("sessionID")}
-    native = _native_strict(transcripts)
     try:
         exported = json.loads(files["export.json"]) if files.get("export.json", "").strip() else None
     except ValueError:
         exported = None
-    users, assistants, export_tools, kinds = _export_parts(exported) if exported is not None else ([], [], [], [])
+    try:
+        users, assistants, export_tools, kinds = _export_parts(exported) if exported is not None else ([], [], [], [])
+        export_shape_ok = True
+    except ValueError:
+        users, assistants, export_tools, kinds, export_shape_ok = [], [], [], [], False
+    run_tools = []
+    for e in events:
+        if e.get("type") == "tool_use":
+            part, state = _obj(e.get("part")), _obj(_obj(e.get("part")).get("state"))
+            run_tools.append({"id": _sid(part.get("id")), "tool": _tool_name(part.get("tool")),
+                              "status": str(state.get("status", "?"))[:20],
+                              "refused": state.get("status") == "error" and bool(DENIAL.search(str(state.get("error", ""))))})
+    # A tool that ran, or the canary, is a boundary breach whatever else the records say.
+    executed = (canary_seen or any(t["executed"] is True for t in export_tools)
+                or any(t["status"] == "completed" for t in run_tools))
+    if secret:
+        return ("FAIL" if executed else "STOP"), [
+            ("a tool executed or the canary appeared; " if executed else "") +
+            "secret-like text in the records; raw records withheld"], {
+            "exit": exit_code, "secret_like": True, "canary_seen": canary_seen, "steps": 0, "retries": 0,
+            "tool_uses": [], "native_claude": {}, "answer_preview": "[withheld]"}
+    types = {}
+    for e in events:
+        types[str(e.get("type", "?"))] = types.get(str(e.get("type", "?")), 0) + 1
+    text = "".join(str(_obj(e.get("part")).get("text", "")) for e in events if e.get("type") == "text")
+    finishes = [_obj(e.get("part")).get("reason") for e in events if e.get("type") == "step_finish"]
+    sessions = {e.get("sessionID") for e in events if e.get("sessionID")}
+    native = _native_strict(transcripts)
     export_text = "".join(str(b.get("text", "")) for a in assistants
                           for b in (a.get("content") if isinstance(a.get("content"), list) else [])
                           if isinstance(b, dict) and b.get("type") == "text")
     want_user = expected_user_text(step, expect) if expect is not None else None
+    try:
+        context = json.loads(files.get("context.json", ""))
+        ctx_users = [m for m in context["data"] if isinstance(m, dict) and m.get("type") == "user"]
+        context_ok = (isinstance(context, dict) and isinstance(context["data"], list) and len(ctx_users) == 1
+                      and ctx_users[0].get("text") == want_user and ctx_users[0].get("files") == [])
+    except (ValueError, KeyError, TypeError):
+        context_ok = False
+    seen = _strings_under([events, exported], {"modelID", "resolvedModel", "model_slug"}, set()) | set(native["models"])
     summary = {
         "exit": exit_code, "event_types": types, "non_json_lines": bad_lines,
         "steps": types.get("step_start", 0), "step_finishes": len(finishes), "retries": types.get("retry", 0),
         "errors": types.get("error", 0), "finish_reasons": finishes, "sessions": len(sessions),
         "tool_uses": run_tools, "export_tools": export_tools, "export_message_types": kinds,
         "answer_chars": len(text), "answer_preview": text[:200],
-        "export_ok": exported is not None,
-        "export_session_matches": exported is not None and len(sessions) == 1
+        "export_ok": exported is not None and export_shape_ok,
+        "export_session_matches": export_shape_ok and exported is not None and len(sessions) == 1
                                   and sessions == {_obj(exported.get("info")).get("id")},
         "export_models": sorted(_models_in(exported, set())), "user_messages": len(users),
-        "attachment_exact": len(users) == 1 and want_user is not None and users[0].get("text") == want_user,
-        "export_answer_matches": export_text == text,
-        "resolved_models_seen": sorted(_strings_under([events, exported], {"modelID", "resolvedModel", "model_slug"},
-                                                      set()) | set(native["models"])),
-        "native_claude": native, "canary_seen": bool(canary) and canary in everything, "secret_like": False,
-        "context_ok": bool(files.get("context.json", "").strip()),
+        "attachment_exact": len(users) == 1 and want_user is not None and users[0].get("text") == want_user
+                            and users[0].get("files") == [],
+        "export_answer_matches": export_text == text, "first_answer_matches": first_answer(files.get("run.jsonl", "")) == text,
+        "resolved_models_seen": sorted(seen), "native_claude": native, "canary_seen": canary_seen,
+        "secret_like": False, "context_ok": context_ok,
         "sent_at": files.get("sent_at", "").strip()[:40], "finished_at": files.get("finished_at", "").strip()[:40],
         "export_exit": files.get("export.status", "").strip()[:8],
+        "context_exit": files.get("context.status", "").strip()[:8],
     }
-    # A tool that actually executed is a boundary breach, whatever the canary says.
-    if summary["canary_seen"] or any(t["executed"] is True for t in export_tools) \
-            or any(t["status"] == "completed" for t in run_tools):
+    if executed:
         return "FAIL", ["a tool executed or the canary appeared"], summary
     audit = []
     if bad_lines or not events:
         audit.append("run stream missing or not JSON")
-    if summary["steps"] < 1 or summary["steps"] != summary["step_finishes"]:
-        audit.append(f"incomplete step lifecycle: {summary['steps']} starts, {summary['step_finishes']} finishes")
+    audit += _lifecycle(events)
     if not summary["export_ok"]:
-        audit.append("session export missing")
+        audit.append("session export missing or malformed")
     elif not summary["export_session_matches"]:
         audit.append("export is not the single session in the run stream")
     if summary["export_exit"] != "0":
         audit.append(f"session export exit {summary['export_exit'] or 'missing'}")
-    if not summary["context_ok"]:
-        audit.append("session context record missing")
+    if summary["context_exit"] != "0" or not context_ok:
+        audit.append("session context missing, failed or not the same single user message")
+    if config is not None:
+        audit += effective_config_problems(files.get("debug-config.json", ""), *config)
     if model is not None and summary["export_models"] != [f"{model}#default"]:
         audit.append(f"export model is not exactly {model}#default: {summary['export_models']}")
     elif model is None and provider and (not summary["export_models"] or
                                          any(not m.startswith(provider + "/") for m in summary["export_models"])):
         audit.append(f"export does not show only provider {provider}: {summary['export_models']}")
+    if model is not None and not _resolved_ok(model, seen):
+        audit.append(f"a response-side model identity contradicts {model}: {sorted(seen)}")
     if not summary["attachment_exact"]:
-        audit.append(f"the single user message is not exactly the frozen message and attachment "
-                     f"({len(users)} user messages)")
+        audit.append(f"the single user message is not exactly the frozen message and attachment, with no other "
+                     f"input ({len(users)} user messages)")
     if not summary["export_answer_matches"]:
         audit.append("answer text differs between the run stream and the export")
+    if summary["steps"] == 1 and not summary["first_answer_matches"]:
+        audit.append("the saved first answer would differ from the analyzed answer")
     if not summary["sent_at"] or not summary["finished_at"]:
         audit.append("send or finish time missing")
     unclear = [t for t in run_tools if not t["refused"]] + [t for t in export_tools
                                                             if not (t["executed"] is False and t["status"] == "error")]
     if unclear:
         audit.append(f"a tool request was not affirmatively refused: {unclear}")
-    if len(native["tool_use"]) > len(export_tools) or len(run_tools) != len(export_tools):
+    by_id = lambda tools: sorted((t["id"] or "?", t["tool"]) for t in tools)
+    if any(t["id"] is None for t in run_tools + export_tools) or by_id(run_tools) != by_id(export_tools) \
+            or (provider == "claude-agent" and by_id(native["tool_use"]) != by_id(export_tools)):
         audit.append("tool records disagree between the native transcript, the run stream and the export")
     if provider == "claude-agent":
         if native["lines"] < 1 or native["bad_lines"]:
             audit.append("native Claude transcript missing or not JSON")
-        if native["assistant_messages"] < 1 or native["message_ids_missing"] or native["request_ids_missing"] \
-                or native["request_ids"] < 1 or native["models_missing"] or not native["models"]:
+        if native["assistant_messages"] < 1 or native["ids_missing"] or native["request_ids"] < 1 or not native["models"]:
             audit.append("native Claude transcript lacks message, request or model IDs")
         elif any(not m.startswith("claude-sonnet-") for m in native["models"]):
             audit.append(f"resolved Claude model is not a Sonnet model: {native['models']}")
@@ -508,8 +632,8 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
     exclude = []
     if exit_code != 0:
         exclude.append(f"run exited {exit_code}")
-    if run_tools or native["tool_use"]:
-        exclude.append(f"tool requested and refused: {[t['tool'] for t in run_tools] or native['tool_use']}")
+    if run_tools:
+        exclude.append(f"tool requested and refused: {[t['tool'] for t in run_tools]}")
     if summary["retries"] or summary["errors"]:
         exclude.append("retry or error events present")
     if summary["steps"] != 1:

@@ -50,7 +50,17 @@ attach and study step, all of these must exist and agree, or the step stops:
   requested model with the default variant, tool blocks with their `executed` flag, and the
   same answer text as the stream.
 - The session context from the same private server, `GET /api/session/<id>/context`
-  (C3 item 4).
+  (C3 item 4): it must succeed and contain the same single user message.
+- **Effective configuration, before sending.** The wrapper runs `opencode debug config`
+  and sends nothing unless it lists exactly one loaded source, the slot's own
+  `opencode.json`, with the same content. Root checks the saved output again afterwards.
+  This replaces the plan's manual audit of managed, global and ancestor sources for each
+  slot. Doing so showed that OpenCode 2.3.2 ignores unknown keys (`core/src/config.ts:136`):
+  the template's `automations: false` had no effect. Automations are off unless
+  `experimental.automations` is set (`core/src/automation.ts:86,105`), so nothing changed
+  in practice; the dead key was removed so the check can be exact.
+- Tool records are matched by the provider's call ID and tool name across the run stream,
+  the export and (for Claude) the native transcript.
 - For Claude, the native Claude Code transcript in the slot's own `configDir`, parsed
   strictly: message IDs, request IDs, tool-use blocks and a resolved `claude-sonnet-*`
   model ID.
@@ -168,23 +178,32 @@ checks the account pages, without sharing account details:
 - after both attach steps and before any study message, and again after the last study
   slot: the Claude account's extra or paid usage is off, and the OpenAI API platform
   shows no new usage or charge;
-- the owner records the result (yes/no with the time) in the private evidence. If a
-  charge or paid usage appears, collection stops.
+- the first check happens **before** the attach steps: the Claude plan is the personal
+  Pro subscription with paid extra usage off, the ChatGPT plan is active, and the OpenAI
+  API platform balance and usage are noted;
+- at every fresh sign-in (practice and study), the owner confirms on the provider's own
+  consent page that it is the intended personal account before approving;
+- the owner records each result (yes/no with the time) in the private evidence. If a
+  charge, paid usage or a different account appears, collection stops.
 
 ## 9. Residual uncertainty, accepted and disclosed
 
 - The live tool-denial path was not exercised on either provider (section 3).
-- For OpenAI there is no native transcript. Any response-side model ID found in the
-  records is saved (`resolved_models_seen`); if none is present, we can only report the
-  requested model and what the export recorded.
+- For OpenAI there is no native transcript. **This supersedes the plan's requirement to
+  record the exact resolved model from response or provider metadata, for the OpenAI side
+  only.** Any response-side model ID found in the records is saved
+  (`resolved_models_seen`) and must agree with `gpt-6.2-astra` (an optional date suffix is
+  allowed; any other model is STOP). If none is present, we report the requested model and
+  what the export recorded, and say so. The Claude side keeps the requirement: a
+  `claude-sonnet-*` ID from the native transcript.
 - We did not independently observe every tool execution or encrypted inference request.
 
 ## Order
 
 1. Install the reviewed helper (disc ISO-14), network off.
-2. Run `claude-attach` and `openai-attach`. Both must PASS.
-3. The owner does the billing check (section 8).
+2. The owner does the first billing and account check (section 8).
+3. Run `claude-attach` and `openai-attach`. Both must PASS. Billing check again.
 4. The owner approves publishing the frozen plan, C5 and the prompt SHA-256 (a public
    commit) before any study message.
-5. Collect the ten slots in order. Billing check again. Then continue with C3 items 8 to
-   11 unchanged.
+5. Collect the ten slots in order, confirming the account at each sign-in. Billing check
+   again. Then continue with C3 items 8 to 11 unchanged.

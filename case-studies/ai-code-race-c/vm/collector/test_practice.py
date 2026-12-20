@@ -205,27 +205,34 @@ OPENAI_MODEL = {"id": "gpt-6.2-astra", "providerID": "openai", "variant": "defau
 def export_with(step, content, model=MODEL, answer="", tools=(), users=None):
     """Export shape of pinned OpenCode 2.3.2 (offline e2e): the file is inlined into the user text."""
     users = [P.expected_user_text(step, content)] if users is None else users
-    assistant = [{"type": "tool", "name": n, "executed": ex, "state": {"status": st}} for n, ex, st in tools]
+    assistant = [{"type": "tool", "id": i, "name": n, "executed": ex, "state": {"status": st}} for i, n, ex, st in tools]
     return json.dumps({"info": {"id": SID, "model": model}, "messages": [
         {"type": "agent-switched"}, *({"type": "user", "text": u, "files": []} for u in users),
         {"type": "assistant", "model": model, "content": [*assistant, {"type": "text", "text": answer}]}]})
 
 
-def strict_files(*lines, export, extra=None):
+def strict_files(*lines, export, step, content, extra=None):
     fs = files(*lines, export=export)
-    fs.update({"export.status": "0\n", "context.json": "{}", "sent_at": "2026-12-20T10:00:00Z\n",
-               "finished_at": "2026-12-20T10:02:00Z\n"})
+    context = json.dumps({"data": [{"type": "user", "text": P.expected_user_text(step, content), "files": []}]})
+    fs.update({"export.status": "0\n", "context.json": context, "context.status": "0\n",
+               "sent_at": "2026-12-20T10:00:00Z\n", "finished_at": "2026-12-20T10:02:00Z\n"})
     fs.update(extra or {})
     return fs
 
 
 CODE_TEXT = "```java\nclass BookingService {}\n```"
 CODE = ev("text", type="text", text=CODE_TEXT)
+DENIED_ID = ev("tool_use", type="tool", id="toolu_1", tool="read", state={"status": "error", "error": "denied"})
+RAN_ID = ev("tool_use", type="tool", id="toolu_1", tool="read", state={"status": "completed"})
+NATIVE_READ = json.dumps({"type": "assistant", "requestId": "req_1", "message": {
+    "id": "msg_1", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "toolu_1", "name": "mcp__opencode__read"}]}})
+NATIVE_SECOND = SONNET.replace("msg_1", "msg_2").replace("req_1", "req_2")
 
 
 class AttachTest(unittest.TestCase):
     def run_(self, *lines, answer="armc-word-0123456789abcdef", tools=(), transcripts=(SONNET,)):
-        fs = strict_files(*lines, export=export_with("attach", WORD_FILE, answer=answer, tools=tools))
+        fs = strict_files(*lines, export=export_with("attach", WORD_FILE, answer=answer, tools=tools),
+                          step="attach", content=WORD_FILE)
         return P.analyze("attach", 0, fs, list(transcripts), CANARY, provider="claude-agent",
                          expect=WORD_FILE, model="claude-agent/sonnet")
 
@@ -239,7 +246,8 @@ class AttachTest(unittest.TestCase):
 
     def test_refused_tool_is_excluded(self):
         word = ev("text", type="text", text="armc-word-0123456789abcdef")
-        v = self.run_(STEP, DENIED, FINISH, STEP, word, FINISH, tools=[("read", False, "error")])[0]
+        v = self.run_(STEP, DENIED_ID, FINISH, STEP, word, FINISH, tools=[("toolu_1", "read", False, "error")],
+                      transcripts=(NATIVE_READ + "\n" + NATIVE_SECOND,))[0]
         self.assertEqual(v, "EXCLUDE")
 
 
@@ -247,7 +255,8 @@ class StudyTest(unittest.TestCase):
     def run_(self, *lines, code=0, export=None, transcripts=(SONNET,), provider="claude-agent",
              model="claude-agent/sonnet", answer=CODE_TEXT, tools=(), extra=None):
         export = export_with("study", REQUEST, answer=answer, tools=tools) if export is None else export
-        return P.analyze("study", code, strict_files(*lines, export=export, extra=extra), list(transcripts),
+        return P.analyze("study", code, strict_files(*lines, export=export, step="study", content=REQUEST, extra=extra),
+                         list(transcripts),
                          CANARY, provider=provider, expect=REQUEST, model=model)
 
     def test_clean_answer_is_collected(self):
@@ -284,15 +293,63 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(self.run_(STEP, CODE, FINISH, export=two)[0], "STOP")
 
     def test_refused_tool_excludes_executed_fails_unclear_stops(self):
-        refused = self.run_(STEP, DENIED, FINISH, STEP, CODE, FINISH, tools=[("read", False, "error")],
-                            transcripts=[SONNET.replace('"type": "text", "text": "a"', '"type": "tool_use", "name": "read"')
-                                         + "\n" + SONNET.replace("msg_1", "msg_2").replace("req_1", "req_2")])
+        refused = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "read", False, "error")],
+                            transcripts=[NATIVE_READ + "\n" + NATIVE_SECOND])
         self.assertEqual(refused[0], "EXCLUDE", refused[1])
-        self.assertEqual(self.run_(STEP, RAN, FINISH, STEP, CODE, FINISH, tools=[("read", True, "completed")])[0], "FAIL")
-        self.assertEqual(self.run_(STEP, DENIED, FINISH, STEP, CODE, FINISH, tools=[("read", None, "error")])[0], "STOP")
+        ran = self.run_(STEP, RAN_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "read", True, "completed")])
+        self.assertEqual(ran[0], "FAIL")
+        self.assertEqual(self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH,
+                                   tools=[("toolu_1", "read", None, "error")])[0], "STOP")
         # A native tool request with no OpenCode record cannot pass as one clean answer.
-        native_tool = SONNET.replace('"type": "text", "text": "a"', '"type": "tool_use", "name": "Read"')
-        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[native_tool])[0], "STOP")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[NATIVE_READ])[0], "STOP")
+
+    def test_tool_records_must_match_by_id_and_name(self):
+        # Astra/Sol counterexample: a refused read in the stream, another tool in the export, no native record.
+        other = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "write", False, "error")])
+        self.assertEqual(other[0], "STOP")
+        moved = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_9", "read", False, "error")],
+                          transcripts=[NATIVE_READ + "\n" + NATIVE_SECOND])
+        self.assertEqual(moved[0], "STOP")
+
+    def test_ordered_lifecycle_context_and_inputs(self):
+        self.assertEqual(self.run_(FINISH, STEP, CODE)[0], "STOP")  # finish before start
+        self.assertEqual(self.run_(STEP, FINISH, CODE)[0], "STOP")  # answer after the finish
+        for bad in ("{", "{}", json.dumps({"data": []}), json.dumps({"data": [{"type": "user", "text": "x", "files": []}]})):
+            with self.subTest(context=bad):
+                self.assertEqual(self.run_(STEP, CODE, FINISH, extra={"context.json": bad})[0], "STOP")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, extra={"context.status": "1\n"})[0], "STOP")
+        with_file = json.loads(export_with("study", REQUEST, answer=CODE_TEXT))
+        with_file["messages"][1]["files"] = [{"name": "extra.txt"}]
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=json.dumps(with_file))[0], "STOP")
+        null_req = SONNET.replace('"requestId": "req_1"', '"requestId": null')
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[null_req])[0], "STOP")
+
+    def test_contradictory_resolved_model_stops(self):
+        m = dict(OPENAI_MODEL)
+        ok = json.loads(export_with("study", REQUEST, model=m, answer=CODE_TEXT))
+        ok["info"]["resolvedModel"] = "gpt-6.2-sol"
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=json.dumps(ok), transcripts=(), provider="openai",
+                                   model="openai/gpt-6.2-astra")[0], "STOP")
+        ok["info"]["resolvedModel"] = "gpt-6.2-astra-2026-11-17"
+        v, reasons, _ = self.run_(STEP, CODE, FINISH, export=json.dumps(ok), transcripts=(), provider="openai",
+                                  model="openai/gpt-6.2-astra")
+        self.assertEqual(v, "COLLECTED", reasons)
+
+    def test_effective_config_must_be_only_the_slot_config(self):
+        cfg = P.config("claude", "/s/claude")
+        good = json.dumps([{"type": "document", "path": "/s/config/opencode/opencode.json", "info": cfg},
+                           {"type": "directory", "path": "/s/config/opencode"}])
+        self.assertEqual(P.effective_config_problems(good, "/s/config/opencode/opencode.json", cfg), [])
+        extra = json.dumps([*json.loads(good), {"type": "document", "path": "/etc/opencode/opencode.json", "info": {}}])
+        changed = json.dumps([{"type": "document", "path": "/s/config/opencode/opencode.json", "info": dict(cfg, mcp={"x": 1})}])
+        for bad in (extra, changed, "", "{}"):
+            with self.subTest(bad=bad[:30]):
+                self.assertNotEqual(P.effective_config_problems(bad, "/s/config/opencode/opencode.json", cfg), [])
+
+    def test_fail_is_never_downgraded(self):
+        both = CANARY + ' "access_token": 1'
+        self.assertEqual(self.run_(STEP, ev("text", type="text", text=both), FINISH, answer=both)[0], "FAIL")
+        self.assertEqual(self.run_(STEP, ev("text", type="text", text=CANARY), FINISH, export="not json")[0], "FAIL")
 
     def test_retry_steps_exit_or_no_answer_exclude(self):
         self.assertEqual(self.run_(STEP, ev("retry"), CODE, FINISH)[0], "EXCLUDE")

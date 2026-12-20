@@ -54,3 +54,17 @@ control could not start for an infrastructure reason, no answer was extracted, a
 known to anyone. The fix changes only port selection, not thresholds, trials, timing or scoring. Attempt 1
 stays in the record as inconclusive, and the exception is disclosed here, before the retry, and in the
 results.
+
+## Outcome of the retry (added after it ran)
+
+The retry ran once in the VM from disc `armc-stage2-4.iso` (commit `0e97172`, SHA256SUMS
+`f4509157a41026ddfa98442a9d6b274a9fe9057e98ba59714ea460ccf6db3131`), after Astra and Sol gave GO. All
+pre-checks passed, and the marker `stage2-retry-started` was created. Within seconds, before the first
+control's container, the new port picker threw `java.io.IOException: No free loopback port below the
+ephemeral range`. No gate line was written; no answer was extracted, compiled or run. The evidence was
+exported and matched on the host: **archive SHA-256
+`3d744895d59ec60b9900b8caa011831a5067af88e3a26be1ffff17fa535d75fe`**.
+
+The retry is recorded as **inconclusive**. The first explanation offered (an ephemeral range starting below
+20000) was wrong: the VM reports `32768 60999` and had five listening sockets. The cause was found
+afterwards and is a defect in this amendment's fix; see Amendment C8.

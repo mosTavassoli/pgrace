@@ -474,12 +474,13 @@ class BookingGateTest {
      * range. Docker's default allocation starts at 32768, inside Linux's ephemeral range, where a client
      * connection's local port can already hold the chosen port (Stage 2 attempt 1: "bind: address already
      * in use" on 127.0.0.1:32770). Ports are not reused within a run.
+     * <p>Amendment C8: every failed probe is logged (the first five in full), and the range is read as a
+     * line, not with {@code Files.readString}; see {@link #ephemeralLow}.
      */
     static int hostPort(PrintWriter log) throws IOException {
-        int ephemeralLow = 32768;
-        var range = Path.of("/proc/sys/net/ipv4/ip_local_port_range");
-        if (Files.isReadable(range)) ephemeralLow = Integer.parseInt(Files.readString(range).trim().split("\\s+")[0]);
+        int ephemeralLow = ephemeralLow(log);
         int limit = Math.min(ephemeralLow, 32768);
+        int failures = 0;
         for (; nextPort < limit; nextPort++) {
             int candidate = nextPort;
             if (candidate == 9092) continue;
@@ -487,13 +488,47 @@ class BookingGateTest {
                 probe.setReuseAddress(false);
                 probe.bind(new java.net.InetSocketAddress("127.0.0.1", candidate));
             } catch (IOException taken) {
+                if (failures++ < 5) log.printf("postgres host port %d not usable: %s%n", candidate, taken);
                 continue;
             }
             nextPort++;
-            log.printf("postgres host port %d (free; ephemeral range starts at %d)%n", candidate, ephemeralLow);
+            log.printf("postgres host port %d (free; ephemeral range starts at %d; %d ports skipped)%n",
+                    candidate, ephemeralLow, failures);
             return candidate;
         }
-        throw new IOException("No free loopback port below the ephemeral range");
+        throw new IOException("No free loopback port in [" + nextPort + ", " + limit + "); "
+                + failures + " probes failed");
+    }
+
+    /**
+     * Amendment C8: the C7 retry stopped because {@code Files.readString} returned only "3" for this procfs
+     * file on Temurin 21.0.13 (Linux reports its size as 0; reproduced in WSL), so the limit became 3 and
+     * no port was tried. Read it as a line and reject any value that leaves no candidates.
+     */
+    static int ephemeralLow(PrintWriter log) throws IOException {
+        var range = Path.of("/proc/sys/net/ipv4/ip_local_port_range");
+        if (!Files.exists(range)) {
+            log.println("ip_local_port_range absent (not Linux); ephemeral range assumed to start at 32768");
+            return 32768;
+        }
+        String line;
+        try (var reader = Files.newBufferedReader(range)) {
+            line = reader.readLine();
+        }
+        log.printf("ip_local_port_range=[%s]%n", String.valueOf(line).replace('\t', ' '));
+        return parseEphemeralLow(line);
+    }
+
+    static int parseEphemeralLow(String line) {
+        var match = java.util.regex.Pattern.compile("\\s*(\\d{1,5})\\s+(\\d{1,5})\\s*")
+                .matcher(line == null ? "" : line);
+        if (!match.matches()) throw new IllegalStateException("Unexpected ip_local_port_range: " + line);
+        int low = Integer.parseInt(match.group(1));
+        int high = Integer.parseInt(match.group(2));
+        if (low <= 20000 || low > high || high > 65535) {
+            throw new IllegalStateException("ip_local_port_range leaves no host ports from 20000: " + line);
+        }
+        return low;
     }
 
     private static Totals diagnosticWorkload(StudyDb db, List<App> apps, Path evidence, PrintWriter log)

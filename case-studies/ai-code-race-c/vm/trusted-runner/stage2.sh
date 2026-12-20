@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Arm C Stage 2 (frozen plan; C3 item 11). Run as the guest administrator, NIC disconnected, from the
-# reviewed disc:  bash /mnt/s8/stage2.sh run      then, with the export disk attached:
+# reviewed disc:  bash /mnt/s8/stage2.sh dry-run  then, with the export disk attached:
 #                 bash /mnt/s8/stage2.sh write-disk
+# and only after the exported dry run is reviewed:
+#                 bash /mnt/s8/stage2.sh run       then write-disk again.
+# Amendment C8: `dry-run` installs the same fixture with the same checks and runs, offline, the full
+# trusted gate, the host-port tests and the trusted-fake rehearsal. It never reads the collected answers
+# and creates no marker; it may be repeated. `run` requires a passed dry run from this same disc.
 # `run` checks the guest, re-enables runner's rootless Docker (collection is over), installs the reviewed
 # Stage 2 fixture as runner, and runs the offline trusted gate and then every collected answer:
 #   mvn -o -B -Dtest=BookingGateTest#stage2 -DarmCStage2=/srv/armc-answers test
@@ -13,7 +18,7 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin  # sfdisk and mkfs.vfat live 
 unset BASH_ENV ENV TAR_OPTIONS
 
 die() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
-[[ $# == 1 && ($1 == run || $1 == write-disk) ]] || die 'use: stage2.sh run | write-disk'
+[[ $# == 1 && ($1 == dry-run || $1 == run || $1 == write-disk) ]] || die 'use: stage2.sh dry-run | run | write-disk'
 mode=$1
 disc=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 (cd -- "$disc" && sha256sum --strict --quiet -c SHA256SUMS) || die 'disc contents differ from SHA256SUMS'
@@ -31,6 +36,10 @@ runner_home=/home/runner
 answers=/srv/armc-answers
 java_home=/opt/armc-tools/jdk-21.0.13+9
 maven=/opt/armc-tools/apache-maven-3.9.11/bin/mvn
+# Stage 2 attempt 1 (C7) and the C7 retry (C8): both inconclusive, both already on the host.
+attempt1=2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0
+attempt2=3d744895d59ec60b9900b8caa011831a5067af88e3a26be1ffff17fa535d75fe
+disc_sums=$(sha256sum "$disc/SHA256SUMS" | cut -d' ' -f1)
 
 [[ $(id -u) != 0 ]] || die 'run as the guest administrator, not root'
 operator=$(id -un)
@@ -51,16 +60,18 @@ disconnected() {
 
 if [[ $mode == write-disk ]]; then
   disconnected
-  shopt -s nullglob
-  done_runs=()
-  # The newest run: attempt 1 (C7) is already on the host and is skipped by its archive hash.
-  for d in "$HOME"/armc/stage2-out.*; do
-    [[ -f $d/armc-c-stage2.tar && -f $d/stage2-ran ]] || continue
-    [[ $(sha256sum "$d/armc-c-stage2.tar" | cut -d' ' -f1) == 2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0 ]] && continue
-    done_runs+=("$d")
-  done
-  ((${#done_runs[@]} == 1)) || die "expected exactly one new Stage 2 run output, found ${#done_runs[@]}"
-  out=${done_runs[0]}
+  # C8: the newest finished output (dry run or real run). Attempts 1 and 2 are already on the host.
+  out=
+  while IFS= read -r d; do
+    [[ -f $d/armc-c-stage2.tar && -f $d/armc-c-stage2.tar.sha256 ]] || continue
+    h=$(sha256sum "$d/armc-c-stage2.tar" | cut -d' ' -f1)
+    [[ $h == "$attempt1" || $h == "$attempt2" ]] && continue
+    out=$d
+    break
+  done < <(ls -1dt -- "$HOME"/armc/stage2-out.* "$HOME"/armc/stage2-dryrun.* 2>/dev/null)
+  [[ -n $out ]] || die 'no new Stage 2 output to export'
+  if [[ -f $out/stage2-ran ]]; then kind='REAL RUN'; else kind='DRY RUN'; fi
+  printf 'Exporting %s: %s\n' "$kind" "$out"
   (cd -- "$out" && sha256sum --strict --quiet -c armc-c-stage2.tar.sha256) || die 'archive changed'
   # The only empty, unpartitioned, unmounted, writable 256 MiB disk, which did not exist when `run` started.
   mapfile -t disks < <(lsblk -dbnpr -o NAME,SIZE,TYPE,RO,FSTYPE,PTTYPE,MOUNTPOINT |
@@ -84,7 +95,7 @@ if [[ $mode == write-disk ]]; then
   got=$(sudo sha256sum "$mnt/armc-c-stage2.tar" | cut -d' ' -f1)
   sudo umount "$mnt"
   [[ $got == $(cut -d' ' -f1 "$out/armc-c-stage2.tar.sha256") ]] || die 'copy on the export disk does not match'
-  printf 'PASS written to %s and read back: SHA-256 %s\n' "$part" "$got"
+  printf 'PASS %s written to %s and read back: SHA-256 %s\n' "$kind" "$part" "$got"
   exit 0
 fi
 
@@ -110,28 +121,41 @@ root_marker "$phase_state/prepared"
 [[ $(sudo cat "$phase_state/prepared") == "$old_revision "*" $(cat /etc/machine-id)" ]] \
   || die 'this is not the guest that passed the trusted runner preparation'
 sudo test -d "$phase_state/offline-started" || die 'the offline trusted rehearsal never ran here'
-# Amendment C7: attempt 1 stopped inside the gate on a Docker port clash before any answer was extracted.
-# One disclosed retry is allowed, only while attempt 1's evidence is present and unchanged.
-# This disc performs only that retry: attempt 1's marker and exact evidence are required.
-attempt1=2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0
-sudo test -d "$phase_state/stage2-started" || die 'attempt 1 marker missing; this disc only performs the C7 retry'
-sudo test ! -e "$phase_state/stage2-retry-started" || die 'the C7 retry already ran; do not retry'
+# Amendment C7 allowed one retry after attempt 1; the retry stopped before the gate (C8). This disc
+# performs only the C8 attempt: both earlier markers and both earlier outputs, unchanged, are required.
+sudo test -d "$phase_state/stage2-started" || die 'attempt 1 marker missing'
+sudo test -d "$phase_state/stage2-retry-started" || die 'C7 retry marker missing'
+sudo test ! -e "$phase_state/stage2-c8-started" || die 'the C8 attempt already ran; do not retry'
 shopt -s nullglob
 prior=()
 for d in "$HOME"/armc/stage2-out.*; do [[ -f $d/stage2-ran ]] && prior+=("$d"); done
 shopt -u nullglob
-((${#prior[@]} == 1)) && [[ $(sha256sum "${prior[0]}/armc-c-stage2.tar" | cut -d' ' -f1) == "$attempt1" ]] \
-  || die 'attempt 1 evidence is missing or changed; no retry'
-marker=stage2-retry-started
-printf 'C7 retry: attempt 1 evidence %s unchanged\n' "${prior[0]}"
+((${#prior[@]} == 2)) || die "expected the two earlier Stage 2 outputs, found ${#prior[@]}"
+prior_hashes=$(for d in "${prior[@]}"; do sha256sum "$d/armc-c-stage2.tar" | cut -d' ' -f1; done | sort)
+[[ $prior_hashes == "$(printf '%s\n' "$attempt1" "$attempt2" | sort)" ]] \
+  || die 'earlier Stage 2 evidence is missing or changed'
+printf 'C8: attempts 1 and 2 evidence unchanged\n'
+marker=stage2-c8-started
+if [[ $mode == run ]]; then
+  # A passed dry run from this same disc is required before the one real C8 run.
+  passed=false
+  for d in "$HOME"/armc/stage2-dryrun.*; do
+    [[ -f $d/dryrun-passed && $(<"$d/dryrun-passed") == "$disc_sums" ]] && passed=true
+  done
+  $passed || die 'no passed dry run from this disc; run stage2.sh dry-run first'
+  printf 'Passed dry run from this disc on record\n'
+fi
 rehearsal=("$HOME"/armc/trusted-runner-offline-nic-disconnected.*)
 [[ ${#rehearsal[@]} == 1 ]] && grep -Fxq 'Offline trusted runner rehearsal passed. Stop for review; do not collect.' \
   "${rehearsal[0]}/rehearsal.log" || die 'no passed offline trusted rehearsal on record'
 
-# The ten collected answer texts, unmodified, staged read-only by export.py finish.
-[[ $(stat -c '%u:%a' -- "$answers") == 0:755 ]] || die 'answer folder is not root-owned 0755'
-(cd -- "$answers" && sha256sum --strict --quiet -c SHA256SUMS) || die 'staged answers differ from their sums'
-[[ $(wc -l <"$answers/SHA256SUMS") == 10 ]] || die 'expected ten staged answers'
+# The ten collected answer texts, unmodified, staged read-only by export.py finish. A dry run never
+# touches them.
+if [[ $mode == run ]]; then
+  [[ $(stat -c '%u:%a' -- "$answers") == 0:755 ]] || die 'answer folder is not root-owned 0755'
+  (cd -- "$answers" && sha256sum --strict --quiet -c SHA256SUMS) || die 'staged answers differ from their sums'
+  [[ $(wc -l <"$answers/SHA256SUMS") == 10 ]] || die 'expected ten staged answers'
+fi
 
 runner_uid=$(id -u runner)
 [[ $runner_uid != 0 && $(id -nG runner) == runner ]] || die 'runner identity or groups unexpected'
@@ -146,8 +170,14 @@ as_runner() {
 }
 runner_docker() { as_runner /usr/bin/docker --host "unix://$socket" "$@"; }
 
-# A new output folder per attempt; the Maven command below runs only once (stage2-started).
-out=$(mktemp -d "$HOME/armc/stage2-out.XXXXXXXX")
+# A new output folder per attempt; the real Maven command runs only once (stage2-c8-started).
+if [[ $mode == run ]]; then
+  out=$(mktemp -d "$HOME/armc/stage2-out.XXXXXXXX")
+  target_glob='stage2-*'
+else
+  out=$(mktemp -d "$HOME/armc/stage2-dryrun.XXXXXXXX")
+  target_glob='gate-* stage2-rehearsal-* surefire-reports'
+fi
 lsblk -dnpr -o NAME >"$out/disks-at-start.txt"
 # Keep the sudo ticket alive for the whole run, so evidence capture never waits on a hidden prompt.
 ( while sleep 60; do sudo -n -v || exit 0; done ) &
@@ -159,8 +189,8 @@ finish() {
   trap - EXIT
   printf 'Exit=%d UTC=%s\n' "$rc" "$(date -u +%FT%TZ)"
   if [[ -n ${runner_case-} && ! -s $out/stage2-target.tar ]] && as_runner test -d "$runner_case/target"; then
-    as_runner /bin/bash -c 'set -euo pipefail; shopt -s nullglob; cd -- "$1/target"; e=(stage2-*)
-      ((${#e[@]} == 1)); tar -cf - -- "${e[0]}"' bash "$runner_case" \
+    as_runner /bin/bash -c 'set -euo pipefail; shopt -s nullglob; cd -- "$1/target"; e=($2)
+      ((${#e[@]} >= 1)); tar -cf - -- "${e[@]}"' bash "$runner_case" "$target_glob" \
       >"$out/stage2-target.tar" || printf 'Could not archive the Stage 2 target; preserve it.\n'
   fi
   kill "$keepalive" 2>/dev/null || true
@@ -177,9 +207,9 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf 'UTC=%s Stage 2 fixture sha256=%s disc SHA256SUMS sha256=%s\n' "$(date -u +%FT%TZ)" "$fixture_sha" \
-  "$(sha256sum "$disc/SHA256SUMS" | cut -d' ' -f1)"
-cat -- "$answers/SHA256SUMS"
+printf 'UTC=%s mode=%s Stage 2 fixture sha256=%s disc SHA256SUMS sha256=%s\n' "$(date -u +%FT%TZ)" "$mode" \
+  "$fixture_sha" "$disc_sums"
+if [[ $mode == run ]]; then cat -- "$answers/SHA256SUMS"; fi
 # C3 item 11: logged interface, route and DNS checks with the NIC disconnected.
 ip -brief link
 ip -brief address
@@ -225,7 +255,7 @@ while read -r id container_state; do
 done <<<"$listing"
 remaining=$(runner_docker ps -a --filter label=pgrace.study=arm-c -q) || die 'could not list study containers'
 [[ -z $remaining ]] || die "study containers remain: $remaining"
-printf 'No study containers before the retry\n'
+printf 'No study containers before the %s\n' "$mode"
 
 # Runner is denied the privileged socket and the operator home.
 as_runner /usr/bin/python3 - "$root_socket" "$HOME" <<'PY'
@@ -268,6 +298,50 @@ as_runner mkdir -m 0700 -- "$work/fixture"
 as_runner tar -xzf - --no-same-owner --no-same-permissions -C "$work/fixture" <"$disc/fixture2.tar.gz"
 as_runner /usr/bin/python3 -c "$(<"$disc/verify-fixture.py")" "$work/fixture" <"$disc/fixture2.tar.gz"
 runner_case=$work/fixture/case-studies/ai-code-race-c
+
+if [[ $mode == dry-run ]]; then
+  # C8 dry run: trusted code only. No answers, no marker; repeatable.
+  : >"$out/dryrun-ran"
+  rc=0
+  as_runner /bin/bash -c 'cd -- "$1" && exec "$2" -o -B "-Dtest=HostPortTest,BookingGateTest#hostGate+stage2Rehearsal" -DarmCGate=true -DarmCStage2Rehearsal=true test' \
+    bash "$runner_case" "$maven" >"$out/maven.log" 2>&1 || rc=$?
+  printf 'Offline Maven exit=%d\n' "$rc"
+  gate_raw=$(as_runner /bin/bash -c 'shopt -s nullglob; e=("$1"/target/gate-*/raw.log); ((${#e[@]} == 1)) && cat -- "${e[0]}"' \
+    bash "$runner_case") || die 'expected exactly one gate raw.log'
+  reh_dir=$(as_runner /bin/bash -c 'shopt -s nullglob; e=("$1"/target/stage2-rehearsal-*); ((${#e[@]} == 1)) && printf %s "${e[0]}"' \
+    bash "$runner_case") || die 'expected exactly one rehearsal folder'
+  reh_raw=$(as_runner cat -- "$reh_dir/raw.log") || die 'rehearsal raw.log missing'
+  reh_summary=$(as_runner cat -- "$reh_dir/summary.tsv") || die 'rehearsal summary missing'
+  grep -E '^ip_local_port_range=|^postgres host port|^gate |^Host gate passed$' <<<"$gate_raw" || true
+  printf '%s\n' "$reh_summary"
+  ((rc == 0)) || die 'dry run: Maven failed'
+  grep -Eq 'Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, .* in booking\.harness\.HostPortTest' "$out/maven.log" \
+    || die 'dry run: HostPortTest did not run all three tests on Linux'
+  for control in unsafe local room-lock; do
+    [[ $(grep -Fxc "gate $control PASS" <<<"$gate_raw") == 1 ]] || die "dry run: gate $control did not PASS"
+  done
+  grep -Fxq 'Host gate passed' <<<"$gate_raw" || die 'dry run: gate pass line missing'
+  [[ $(grep -c '^teardown fake-.* verified: no child JVMs, no study containers$' <<<"$reh_raw") == 5 ]] \
+    || die 'dry run: expected five verified teardowns'
+  # Trusted fakes have known outcomes; the exclusion fake's API mismatches are not checked (plumbing only).
+  awk -F'\t' '
+    NR == 1 { next }
+    { n++ }
+    $1 == "fake-room-lock" && $3 == "ok" && $5 == "PASS" && $6 == 100 && $7 == 0 && $8 == 0 && $9 == 0 && $10 == 0 \
+      && $12 == 100 && $13 == 0 && $14 == 0 && $15 == 0 && $17 == "" { ok++ }
+    $1 == "fake-unsafe" && $3 == "ok" && $5 == "PASS" && $6 == 100 && $7 >= 10 && $10 == 0 && $12 == 100 \
+      && $13 == 0 && $17 == "" { ok++ }
+    $1 == "fake-exclusion" && $3 == "ok" && $4 == "supplied" && $6 == 100 && $8 == 0 && $10 == 0 && $12 == 100 \
+      && $13 == 0 && $17 == "" { ok++ }
+    $1 == "fake-blank-heading" && $17 == "extraction" { ok++ }
+    $1 == "fake-no-compile" && $3 == "non-runnable" && $17 == "compile" { ok++ }
+    END { exit !(n == 5 && ok == 5) }' <<<"$reh_summary" || die 'dry run: trusted fake outcomes differ from expected'
+  as_runner /bin/bash -c 'set -euo pipefail; cd -- "$1/target"; shopt -s nullglob; e=(gate-* stage2-rehearsal-* surefire-reports)
+    tar -cf - -- "${e[@]}"' bash "$runner_case" >"$out/stage2-target.tar" || die 'could not archive the dry-run evidence'
+  printf '%s\n' "$disc_sums" >"$out/dryrun-passed"
+  printf 'DRY RUN PASSED (no answers read, no marker). Next: attach the export disk, then stage2.sh write-disk.\n'
+  exit 0
+fi
 
 # All checks passed. From here on, this guest's Stage 2 is used: no second run.
 sudo -n mkdir -m 0700 -- "$phase_state/$marker" || die 'Stage 2 already ran; do not retry'

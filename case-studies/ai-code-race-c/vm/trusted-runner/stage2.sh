@@ -215,14 +215,16 @@ root_image=$(sudo -n /usr/bin/docker --host "unix://$root_socket" image inspect 
 printf 'Pinned image %s in the runner store\n' "$runner_image"
 # Attempt 1 stopped while creating a study container: remove leftover, non-running study containers
 # (trusted gate controls only; no answer ran), then require none at all.
-mapfile -t leftovers < <(runner_docker ps -a --filter label=pgrace.study=arm-c --format '{{.ID}} {{.State}}')
-for entry in "${leftovers[@]}"; do
-  [[ -n $entry ]] || continue
-  printf 'Leftover study container: %s\n' "$entry"
-  [[ ${entry#* } != running ]] || die "a study container is still running: $entry"
-  runner_docker rm -f "${entry%% *}" >/dev/null || die "could not remove leftover container $entry"
-done
-[[ -z $(runner_docker ps -a --filter label=pgrace.study=arm-c -q) ]] || die 'study containers remain'
+listing=$(runner_docker ps -a --filter label=pgrace.study=arm-c --format '{{.ID}} {{.State}}') \
+  || die 'could not list study containers'
+while read -r id container_state; do
+  [[ -n $id ]] || continue
+  printf 'Leftover study container: %s %s\n' "$id" "$container_state"
+  [[ $container_state != running ]] || die "a study container is still running: $id"
+  runner_docker rm "$id" >/dev/null || die "could not remove leftover container $id"  # no -f: never kills
+done <<<"$listing"
+remaining=$(runner_docker ps -a --filter label=pgrace.study=arm-c -q) || die 'could not list study containers'
+[[ -z $remaining ]] || die "study containers remain: $remaining"
 printf 'No study containers before the retry\n'
 
 # Runner is denied the privileged socket and the operator home.

@@ -796,9 +796,17 @@ def read_at(dir_fd, name, offset=0):
         s = os.fstat(fd)
         guard.need(stat.S_ISREG(s.st_mode) and s.st_size <= MAX_RECORD, f"unsafe record: {name}")
         os.lseek(fd, offset, os.SEEK_SET)
-        return os.read(fd, MAX_RECORD + 1).decode("utf-8", "replace")
+        data = os.read(fd, MAX_RECORD + 1)
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return BadText(data.decode("utf-8", "replace"))
     finally:
         os.close(fd)
+
+
+class BadText(str):
+    """Text decoded with replacement characters because the bytes were not valid UTF-8."""
 
 
 def read_under(slot, parts, name, offset=0):
@@ -951,6 +959,7 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         sizes = sorted(transcript_sizes(slot).items())
     except Exception as exc:
         sizes, read_errors = [], read_errors + [f"transcripts: {type(exc).__name__}"]
+    read_errors += [f"{f}: not valid UTF-8" for f, v in files.items() if isinstance(v, BadText)]
     for rel, size in sizes:
         before = transcripts_before.get(rel, 0)
         try:
@@ -973,6 +982,7 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         answer.encode("utf-8")
     except UnicodeEncodeError:
         read_errors.append("answer cannot be written verbatim as UTF-8")
+    read_errors += [f"transcript {i}: not valid UTF-8" for i, v in enumerate(transcripts) if isinstance(v, BadText)]
     if read_errors and verdict != "FAIL":
         verdict, reasons = "STOP", [f"records could not be read completely: {read_errors}", *reasons]
     if cfg_now != cfg_hash and verdict != "FAIL":  # never downgrade a boundary breach
@@ -1029,6 +1039,8 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
     write("SHA256SUMS", "\n".join(sums) + "\n")
     if write_errors and verdict != "FAIL":
         verdict = "STOP"
+        # summary.json may already say otherwise: leave a marker that overrides it (the state file agrees).
+        write("VERDICT-STOP.txt", f"Final verdict STOP: evidence could not be written: {write_errors}\n")
     events.write(f"practice verdict {verdict}: {reasons}\n")
     print(f"\r\nRESULT {verdict}: {'; '.join(reasons)}", flush=True)
     print(f"  steps {summary['steps']}, retries {summary['retries']}, tool requests {summary['tool_uses']}, "
@@ -1064,8 +1076,8 @@ SEND_ARTIFACTS = ("sent_at", "run.jsonl", "run.stderr", "finished_at", "export.j
 
 
 def not_sent(slot, out, code):
-    """True only when nothing can have been sent: the wrapper reported a pre-send stop (94/95), or never
-    started (empty output directory), and the output directory opens safely with no send artifact in it."""
+    """True only when nothing can have been sent: the wrapper reported a pre-send stop (94/95), and the
+    output directory opens safely with no send artifact in it. Anything else keeps the step used."""
     try:
         fd = open_dir(slot, ("work", out.name))
     except Exception:
@@ -1078,7 +1090,7 @@ def not_sent(slot, out, code):
         os.close(fd)
     if names & set(SEND_ARTIFACTS):
         return False
-    return code in (94, 95) or not names
+    return code in (94, 95)  # only the wrapper's own pre-send stop proves that nothing was sent
 
 
 def main():
@@ -1209,8 +1221,7 @@ def main():
             write_state(name, state)
             events.write(f"not sent (exit {code}); step left unused\n")
             why = ("the model is not offered" if code == 94 else
-                   "model listing, the attachment or the effective-config check failed" if code == 95 else
-                   "the step's unit never started")
+                   "model listing, the attachment or the effective-config check failed")
             # Fixed text only; the unit's own diagnostic lines were already filtered in run_practice.
             print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused.", flush=True)
             raise SystemExit(4)

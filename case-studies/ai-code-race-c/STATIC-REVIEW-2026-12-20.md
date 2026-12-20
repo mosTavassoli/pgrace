@@ -1,6 +1,6 @@
 # Arm C static review of the ten collected answers
 
-**20 December 2026 · Draft after Astra and Sol review · Not frozen · Private until owner approval.**
+**20 December 2026 · FROZEN by the owner before any answer was extracted or run · Astra and Sol reviewed · Private until owner approval to publish.**
 Text only: no answer was compiled, extracted or run. The answers were read from the verified host archive
 (SHA-256 `12a6afa4117ffa470ee9daebc72f0a21c1c87391e68e0c8f3c0d3cecef119b27`) in memory. Line numbers
 refer to each `answer.md`. Rubric: frozen plan, "Static review before any generated answer is run".

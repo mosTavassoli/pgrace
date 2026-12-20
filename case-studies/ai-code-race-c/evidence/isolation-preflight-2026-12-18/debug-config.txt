@@ -1,0 +1,49 @@
+[
+  {
+    "type": "document",
+    "path": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\profile\\config\\opencode\\opencode.json",
+    "info": {
+      "$schema": "https://opencode.ai/config.json",
+      "default_agent": "arm-c-text",
+      "update": "disable",
+      "share": "disabled",
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ],
+      "policies": [
+        {
+          "action": "tool.use",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ],
+      "agents": {
+        "arm-c-text": {
+          "system": "Return only a text answer to the supplied request.",
+          "description": "Text-only answer agent for Arm C collection",
+          "mode": "primary",
+          "permissions": [
+            {
+              "action": "*",
+              "resource": "*",
+              "effect": "deny"
+            }
+          ]
+        }
+      },
+      "snapshots": false,
+      "compaction": {
+        "auto": false
+      },
+      "warming": false
+    }
+  },
+  {
+    "type": "directory",
+    "path": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\profile\\config\\opencode"
+  }
+]

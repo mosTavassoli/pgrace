@@ -1,0 +1,8 @@
+{
+    "name":  "p4-claude-skill",
+    "finishedUtc":  "2026-12-18T06:06:14.1222857Z",
+    "command":  "opencode run --server http://127.0.0.1:47311 --model claude-agent/sonnet --agent arm-c-text --format json \"Use your skill tool to load the skill with id opencode, then reply DONE.\"",
+    "exit":  0,
+    "sentUtc":  "2026-12-18T06:06:10.8674428Z",
+    "cwd":  "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+}

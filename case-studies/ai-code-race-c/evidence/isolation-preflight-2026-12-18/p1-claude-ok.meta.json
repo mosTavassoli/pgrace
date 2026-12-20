@@ -1,0 +1,8 @@
+{
+    "name":  "p1-claude-ok",
+    "finishedUtc":  "2026-12-18T06:05:12.2492595Z",
+    "command":  "opencode run --server http://127.0.0.1:47311 --model claude-agent/sonnet --agent arm-c-text --format json \"Reply with the word OK.\"",
+    "exit":  0,
+    "sentUtc":  "2026-12-18T06:05:09.8866672Z",
+    "cwd":  "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+}

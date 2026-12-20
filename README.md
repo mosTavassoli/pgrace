@@ -137,6 +137,7 @@ Run `mvn -Pmeasure verify` from the repository root to measure locally. Each run
 
 ## Case studies
 
-pgrace used on a real library, with the plan committed before the run.
+Case studies using pgrace, with plans committed before the runs.
 
 - [Concurrent Spring Batch launches](results/case-studies/spring-batch/RESULTS.md) (Spring Batch 6.1.0, PostgreSQL 17.9, one machine): 20 launches of the same job per trial, 100 trials. Every trial had exactly one winner, one job instance and one completed execution; no duplicate execution was seen. All 1,900 losing launches failed with a PostgreSQL serialization failure (`40001`), not with Spring Batch's documented rejections, so test how your code handles both. [Copyable test](case-studies/spring-batch/README.md).
+- AI-written PostgreSQL services: [stock reservations (Arm A)](results/ai-code-race/RESULTS.md), [stock without the explicit concurrency sentence (Arm B)](results/ai-code-race-b/RESULTS.md), and [room bookings across two JVMs (Arm C)](case-studies/ai-code-race-c/RESULTS-2026-12-20.md).

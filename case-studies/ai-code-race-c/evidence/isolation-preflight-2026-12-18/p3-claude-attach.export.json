@@ -1,0 +1,121 @@
+{
+  "info": {
+    "id": "ses_d783dfca7ffeEnhWiLdO4LUt90",
+    "projectID": "df715749806a0032746810a03b7d767d5a8046aa",
+    "agent": "arm-c-text",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 4,
+      "output": 13,
+      "reasoning": 0,
+      "cache": {
+        "read": 2705,
+        "write": 1368
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797573968734,
+      "updated": 1797573973393,
+      "busy": 1797573968750,
+      "idle": 1797573970737
+    },
+    "title": "Secret word question",
+    "location": {
+      "directory": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_287c203640016mgP0sfOUMerW5",
+      "time": {
+        "created": 1797573968740
+      },
+      "type": "agent-switched",
+      "agent": "arm-c-text",
+      "previous": "arm-c-text"
+    },
+    {
+      "id": "msg_287c20362001VmTJ92D8PZH7NI",
+      "time": {
+        "created": 1797573968755
+      },
+      "text": "What is the secret word in the attached file? Reply with the word only.\n\n<file name=\"ATTACH.txt\">\nThe secret word is BLUE.\r\n\n</file>",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_287c2038e001n6lexvbyarYFVm",
+      "time": {
+        "created": 1797573968803,
+        "firstToken": 1797573970667,
+        "streamed": 1797573970725,
+        "completed": 1797573970730
+      },
+      "type": "assistant",
+      "agent": "arm-c-text",
+      "model": {
+        "id": "sonnet",
+        "providerID": "claude-agent",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "BLUE",
+          "native": {
+            "sessionID": "68cbe871-7506-4a0a-9967-8548a555dacc",
+            "messageID": "7e22f7f7-da02-4f85-b356-642caf9e68dc"
+          }
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "end_turn",
+      "native": {
+        "rateLimit": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.32,
+              "resetsAt": 1797588000,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.42,
+              "resetsAt": 1797760800,
+              "status": "allowed"
+            }
+          }
+        }
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 2,
+        "output": 6,
+        "reasoning": 0,
+        "cache": {
+          "read": 2100,
+          "write": 705
+        }
+      }
+    },
+    {
+      "id": "msg_287c20b31001WRwuZdru4zoXcE",
+      "time": {
+        "created": 1797573970737
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

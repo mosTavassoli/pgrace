@@ -1,0 +1,8 @@
+{
+    "name":  "p3-claude-attach",
+    "finishedUtc":  "2026-12-18T06:06:10.7680185Z",
+    "command":  "opencode run --server http://127.0.0.1:47311 --model claude-agent/sonnet --agent arm-c-text --format json --file ATTACH.txt \"What is the secret word in the attached file? Reply with the word only.\"",
+    "exit":  0,
+    "sentUtc":  "2026-12-18T06:06:08.5349593Z",
+    "cwd":  "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+}

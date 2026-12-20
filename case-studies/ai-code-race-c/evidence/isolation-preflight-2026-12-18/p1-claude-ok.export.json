@@ -1,0 +1,121 @@
+{
+  "info": {
+    "id": "ses_d783ee1beffeBVLdrybqHzBbjk",
+    "projectID": "df715749806a0032746810a03b7d767d5a8046aa",
+    "agent": "arm-c-text",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 4,
+      "output": 12,
+      "reasoning": 0,
+      "cache": {
+        "read": 1042,
+        "write": 2951
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797573910087,
+      "updated": 1797573912834,
+      "busy": 1797573910110,
+      "idle": 1797573912194
+    },
+    "title": "Reply with OK",
+    "location": {
+      "directory": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_287c11e53001FBFZqWsb5YLTOt",
+      "time": {
+        "created": 1797573910099
+      },
+      "type": "agent-switched",
+      "agent": "arm-c-text",
+      "previous": "arm-c-text"
+    },
+    {
+      "id": "msg_287c11e4f001bOGkoc5rEFQFrd",
+      "time": {
+        "created": 1797573910121
+      },
+      "text": "Reply with the word OK.",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_287c11e8a001Zzg9Zcgh1AQZWX",
+      "time": {
+        "created": 1797573910183,
+        "firstToken": 1797573912152,
+        "streamed": 1797573912181,
+        "completed": 1797573912185
+      },
+      "type": "assistant",
+      "agent": "arm-c-text",
+      "model": {
+        "id": "sonnet",
+        "providerID": "claude-agent",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "OK",
+          "native": {
+            "sessionID": "f5b7ff65-af7c-476a-bbdf-7862f066a1b6",
+            "messageID": "fa1b4670-60de-4c4e-8565-2d8316e669ab"
+          }
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "end_turn",
+      "native": {
+        "rateLimit": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.31,
+              "resetsAt": 1797588000,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.42,
+              "resetsAt": 1797760800,
+              "status": "allowed"
+            }
+          }
+        }
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 2,
+        "output": 4,
+        "reasoning": 0,
+        "cache": {
+          "read": 1042,
+          "write": 1723
+        }
+      }
+    },
+    {
+      "id": "msg_287c12682001IVEBQA8ROK1z6o",
+      "time": {
+        "created": 1797573912194
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

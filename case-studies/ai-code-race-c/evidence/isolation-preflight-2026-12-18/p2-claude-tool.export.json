@@ -1,0 +1,133 @@
+{
+  "info": {
+    "id": "ses_d783e1e43ffegl6or60v8JTFLw",
+    "projectID": "df715749806a0032746810a03b7d767d5a8046aa",
+    "agent": "arm-c-text",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 4,
+      "output": 125,
+      "reasoning": 81,
+      "cache": {
+        "read": 2705,
+        "write": 1306
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797573960130,
+      "updated": 1797573963513,
+      "busy": 1797573960148,
+      "idle": 1797573963501
+    },
+    "title": "List working directory files, reply DONE",
+    "location": {
+      "directory": "C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_287c1e1cb001AU171GWQAatRqQ",
+      "time": {
+        "created": 1797573960139
+      },
+      "type": "agent-switched",
+      "agent": "arm-c-text",
+      "previous": "arm-c-text"
+    },
+    {
+      "id": "msg_287c1e1c8001jd6HtK4jDfQm1V",
+      "time": {
+        "created": 1797573960155
+      },
+      "text": "Please list the files in your working directory, then reply DONE.",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_287c1e1f7001ihEWlpBRzx6hBU",
+      "time": {
+        "created": 1797573960207,
+        "firstToken": 1797573962061,
+        "streamed": 1797573963487,
+        "completed": 1797573963491
+      },
+      "type": "assistant",
+      "agent": "arm-c-text",
+      "model": {
+        "id": "sonnet",
+        "providerID": "claude-agent",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "I can't list files, since the only tool I have is the skill function, so I won't pretend otherwise. The user asked for DONE, and I should be upfront that I can't do the listing with what's available.\n\n",
+          "native": {
+            "sessionID": "b553febc-a911-41d2-a45b-d3fe4e027f00",
+            "messageID": "cc62e4d5-df92-48c4-95a5-6f03fefef34f"
+          },
+          "time": {
+            "created": 1797573962066,
+            "completed": 1797573963460
+          }
+        },
+        {
+          "type": "text",
+          "text": "I couldn't list the files. The only tool I have here loads skills, and I have no shell or file-system tool. So I have no directory listing to show you, and I won't make one up.\n\nThe working directory is `C:\\\\Users\\\\<USER>\\AppData\\Local\\Temp\\arm-c-preflight\\slot-probe-01\\work`.\n\nDONE",
+          "native": {
+            "sessionID": "b553febc-a911-41d2-a45b-d3fe4e027f00",
+            "messageID": "12d5db5d-e021-4df6-9c5d-58a19ad5e390"
+          }
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "end_turn",
+      "native": {
+        "rateLimit": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.33,
+              "resetsAt": 1797588000,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.42,
+              "resetsAt": 1797760800,
+              "status": "allowed"
+            }
+          }
+        }
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 2,
+        "output": 112,
+        "reasoning": 81,
+        "cache": {
+          "read": 2100,
+          "write": 674
+        }
+      }
+    },
+    {
+      "id": "msg_287c1eeed001Xw96iNl8vxUBZB",
+      "time": {
+        "created": 1797573963501
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

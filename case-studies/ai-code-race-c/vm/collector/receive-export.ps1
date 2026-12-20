@@ -12,7 +12,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $vhd = Join-Path $Root 'export.vhdx'
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$allowed = @($me, 'S-1-5-18', 'S-1-5-32-544')  # owner, SYSTEM, Administrators
+$allowed = @($me, 'S-1-5-18', 'S-1-5-32-544',  # owner, SYSTEM, Administrators
+    # Added by Hyper-V itself when the disk is attached (observed 20 Dec): CREATOR OWNER and the
+    # Hyper-V compute capability. Per-VM and "Virtual Machines" accounts (S-1-5-83-*) are allowed below.
+    'S-1-3-0', 'S-1-15-3-1024-2268835264-3721307629-241982045-173645152-1490879176-104643441-2915960892-1612460704')
 
 function Assert-Private([string]$Path, [switch]$Top) {
     # The top folder must not inherit; files inside inherit from it. Hyper-V adds its own per-VM

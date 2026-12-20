@@ -35,5 +35,26 @@ this replacement instead:
    `runner` in `/srv/armc-answers`, verifies `runner` cannot reach the evidence, deletes the guest
    evidence store and archive.
 
+## Run on 20 December 2026
+
+- `teardown` (disc 1) removed all 21 slot and work directories, then stopped: UID 999 files in root
+  Docker's image store belong to the PostgreSQL image's `postgres` user, which shares collector's system
+  UID. Fix: skip that root-only store (`48c38bd`, disc 2, not re-reviewed). Rerun: collector user deleted,
+  no files or processes with its UID left.
+- `package` stopped twice on real but harmless files: the Dec 19 hand-run logs `b2.log`/`b3.log`
+  (`b6afb90`, disc 3), then a practice record without `SHA256SUMS` from an older helper. Fix: report all
+  problems at once; package such practice records as they are, listed (`5c45f2e`, disc 4, export.py
+  `40be2f92`). Four were found, all pre-study practice or bait records.
+- `package` passed: 342 members, 1,024,000 bytes, **archive SHA-256
+  `12a6afa4117ffa470ee9daebc72f0a21c1c87391e68e0c8f3c0d3cecef119b27`**. `write-disk` read back the same
+  hash. The host receive stopped once before acting: Hyper-V had added CREATOR OWNER and its compute
+  capability SID to the folder; both allowed by SID. Then the host copy matched, the disk was deleted, and
+  an independent host check matched all 340 manifest entries and the ten answer hashes.
+- `finish` staged the ten answers read-only in `/srv/armc-answers`, verified `runner` cannot reach the
+  evidence, and deleted the guest evidence store and archive.
+- Host disk pressure: C: filled twice more (resume needed space; the VM paused once). Caches were cleared
+  and an old, unused VM disk was moved to F:. No step was affected.
+
+Provider-side session revocation: the owner did not do it (not understood at the time; optional).
 Provider-side session revocation is recorded separately; local logins are deleted either way. Removing
 credentials is not forensic erasure of the virtual disk.

@@ -78,7 +78,9 @@ TOKENISH = re.compile(r'sk-(ant-)?[A-Za-z0-9_-]{16,}|\\*"(access|refresh|id)_tok
 # Collector leftovers here are deleted; anywhere else they stop the teardown.
 TEMP_ROOTS = ("/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/")
 WALK_ROOTS = ("/", "/tmp", "/var/tmp", "/dev/shm", "/run")
-SKIP = ("/proc", "/sys")
+# Root Docker's image store: root-only, and collector never had Docker access (guard-proven). UID 999 there
+# is the postgres user inside the pinned PostgreSQL image, which collides with collector's system UID.
+SKIP = ("/proc", "/sys", "/var/lib/containerd", "/var/lib/docker")
 
 
 def need(condition, message):

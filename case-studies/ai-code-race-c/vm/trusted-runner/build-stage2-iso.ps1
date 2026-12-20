@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$OutputIso
 )
 # Read-only UDF ISO for Stage 2: the case study at one committed revision (git archive, tracked files only),
-# stage2.sh, verify-fixture.py and SHA256SUMS. Windows only (built-in IMAPI2); nothing is started here.
+# stage2.sh, verify-fixture.py, sudo-check.sh and SHA256SUMS. Windows only (built-in IMAPI2); nothing is started here.
 $ErrorActionPreference = 'Stop'
 $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputIso)
 if ((Test-Path -LiteralPath $out) -or [IO.Path]::GetExtension($out) -ne '.iso') { throw 'Supply a new .iso path.' }
@@ -15,7 +15,7 @@ $fixture = Join-Path $stage 'fixture2.tar.gz'
 git -C $repo archive --format=tar.gz -o $fixture $Commit -- case-studies/ai-code-race-c
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
 $utf8 = [Text.UTF8Encoding]::new($false)
-foreach ($name in 'stage2.sh', 'verify-fixture.py') {
+foreach ($name in 'stage2.sh', 'verify-fixture.py', 'sudo-check.sh') {
     # The committed version, with LF line endings, so the disc matches the reviewed revision.
     $text = (git -C $repo show "${Commit}:case-studies/ai-code-race-c/vm/trusted-runner/$name") -join "`n"
     if ($LASTEXITCODE -ne 0) { throw "$name is not committed in $Commit" }
@@ -23,7 +23,7 @@ foreach ($name in 'stage2.sh', 'verify-fixture.py') {
 }
 $fixtureSha = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText((Join-Path $stage 'fixture2.sha256'), "$fixtureSha`n", $utf8)
-$names = 'fixture2.tar.gz', 'fixture2.sha256', 'stage2.sh', 'verify-fixture.py'
+$names = 'fixture2.tar.gz', 'fixture2.sha256', 'stage2.sh', 'verify-fixture.py', 'sudo-check.sh'
 $sums = ($names | ForEach-Object {
     "$((Get-FileHash -LiteralPath (Join-Path $stage $_) -Algorithm SHA256).Hash.ToLowerInvariant())  $_`n"
 }) -join ''

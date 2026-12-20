@@ -26,6 +26,10 @@ C3 item 11. It runs once; nothing is retried, tuned or repaired.
    rejection, recorded separately), compile with the fixture, migration in one transaction, two JVMs,
    smoke (a mismatch is recorded and the race still runs; an unexpected smoke error stops that sample),
    then 100 overlap and 100 non-overlap trials. A failure stops that sample only.
+   `summary.tsv` has one row per slot. If a sample stops part-way (timeout, lost JVM), its row has no
+   totals and names the reason; the partial counts are in `raw.log` (`summary workload=…` lines).
+   `stage2.sh` reports success only with the three gate PASS lines, `Host gate passed`,
+   `Stage 2 finished: 10 slots attempted`, ten summary rows and an archived target folder.
 5. Evidence (`stage2.log`, `maven.log`, the Stage 2 target folder) is archived with SHA-256 before any
    reconnection; the NIC is never reconnected.
 
@@ -34,13 +38,16 @@ Transfer to the host uses the same approved channel as the export (`../collector
 
 ## Owner steps
 
-1. Hyper-V: VM network adapter **Not connected**; start the VM; insert `armc-stage2-N.iso`.
+1. Hyper-V: VM network adapter **Not connected**; **Enhanced Session off** (View menu, unchecked);
+   start the VM; insert `armc-stage2-N.iso`.
 2. In the VM:
    ```
    sudo umount -l /dev/sr0; sudo mount -o ro /dev/sr0 /mnt/s8
    bash /mnt/s8/stage2.sh run
    ```
-   Wait (about an hour). Screenshot the last lines (`ARCHIVE SHA-256 …` and the summary).
+   The first line shows `Disc SHA256SUMS: …`; it must equal the reviewed value. Checks before the Maven
+   command may stop and be repeated after a fix; the Maven command itself runs once. Wait (about an
+   hour). Screenshot the last lines (`ARCHIVE SHA-256 …` and the summary).
 3. Windows, admin PowerShell:
    `powershell -ExecutionPolicy Bypass -File <collector>\receive-export.ps1 -VMName "Ubuntu 22.04 LTS" -Name armc-c-stage2 -Prepare`
 4. VM: `bash /mnt/s8/stage2.sh write-disk`

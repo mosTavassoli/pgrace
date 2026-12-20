@@ -147,6 +147,12 @@ class BookingGateTest {
             summary.println(candidate(entry.getKey(), entry.getValue(),
                     Files.createDirectory(evidence.resolve(entry.getKey())), log));
             summary.flush();
+            // Teardown must be complete before the next sample: a surviving app JVM stops Stage 2.
+            var alive = ProcessHandle.current().children().filter(ProcessHandle::isAlive).toList();
+            if (!alive.isEmpty()) {
+                throw new IllegalStateException("Child processes survive " + entry.getKey() + ": "
+                        + alive.stream().map(p -> p.pid() + " " + p.info().command().orElse("?")).toList());
+            }
         }
     }
 
@@ -218,8 +224,9 @@ class BookingGateTest {
     }
 
     private static String candidate(String slot, Path raw, Path dir, PrintWriter log) {
-        String extraction = "", compile = "", migration = "", smoke = "", stopped = "";
-        Totals overlap = null, separate = null;
+        String extraction = "", compile = "", migration = "", stopped = "";
+        var progress = new Progress();
+        boolean raced = false;
         log.printf("candidate %s start utc=%s%n", slot, Instant.now());
         try {
             Path sources;
@@ -242,7 +249,7 @@ class BookingGateTest {
                     extraction = "secondary (primary rejected: " + primary.getMessage() + ")";
                 } catch (IllegalArgumentException secondary) {
                     extraction = "non-runnable: " + primary.getMessage();
-                    return row(slot, extraction, compile, migration, smoke, null, null, "extraction");
+                    return row(slot, extraction, compile, migration, "", null, null, "extraction");
                 }
             }
             var files = new HashMap<String, Path>();
@@ -257,28 +264,26 @@ class BookingGateTest {
                     else files.put(name, file);
                 }
             }
+            Path classes;
             try {
-                var classes = compile(dir, files, log);
-                compile = "ok";
-                migration = sql == null ? "none" : "supplied";
-                var measured = measure(slot, classes, sql, dir, log, false, true);
-                smoke = measured.smoke() ? "PASS" : "MISMATCH";
-                overlap = measured.overlap();
-                separate = measured.separate();
+                classes = compile(dir, files, log);
             } catch (IllegalStateException compileFailure) {
-                if (compile.isEmpty()) {
-                    compile = "non-runnable";
-                    return row(slot, extraction, compile, migration, smoke, null, null, "compile");
-                }
-                throw compileFailure;
+                compile = "non-runnable";
+                return row(slot, extraction, compile, migration, "", null, null, "compile");
             }
-            return row(slot, extraction, compile, migration, smoke, overlap, separate, "");
+            compile = "ok";
+            migration = sql == null ? "none" : "supplied";
+            raced = true;
+            measure(slot, classes, sql, dir, log, false, true, progress);
+            return row(slot, extraction, compile, migration, progress.smoke, progress.overlap, progress.separate, "");
         } catch (Exception | Error failure) {
-            stopped = failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()).replace('\t', ' ')
-                    .replace('\n', ' ');
+            // A sample that stops part-way keeps its smoke result and the trials completed so far.
+            stopped = "incomplete: " + failure.getClass().getSimpleName() + ": "
+                    + String.valueOf(failure.getMessage()).replace('\t', ' ').replace('\n', ' ');
             log.printf("candidate %s stopped: %s%n", slot, stopped);
             failure.printStackTrace(log);
-            return row(slot, extraction, compile, migration, smoke, overlap, separate, stopped);
+            return row(slot, extraction, compile, migration, progress.smoke, raced ? progress.overlap : null,
+                    raced ? progress.separate : null, stopped);
         } finally {
             log.printf("candidate %s end utc=%s%n", slot, Instant.now());
         }
@@ -321,7 +326,8 @@ class BookingGateTest {
                     Runtime.getRuntime().availableProcessors(), Instant.now());
             try {
                 var classes = compileControl(evidence, log);
-                measure("exclusion", classes, Path.of("controls", "V2__booking.sql"), evidence, log, true, false);
+                measure("exclusion", classes, Path.of("controls", "V2__booking.sql"), evidence, log, true, false,
+                        new Progress());
             } catch (Exception | Error failure) {
                 failure.printStackTrace(log);
                 throw failure;
@@ -394,15 +400,21 @@ class BookingGateTest {
 
     private static Map<Boolean, Totals> measure(String slot, Path classes, Path migration, Path evidence,
                                                 PrintWriter log) throws Exception {
-        var measured = measure(slot, classes, migration, evidence, log, false, false);
-        return Map.of(true, measured.overlap(), false, measured.separate());
+        var progress = new Progress();
+        measure(slot, classes, migration, evidence, log, false, false, progress);
+        return Map.of(true, progress.overlap, false, progress.separate);
     }
 
-    private record Measured(boolean smoke, Totals overlap, Totals separate) {}
+    /** Filled while a sample runs, so a sample that stops part-way keeps its smoke result and counts. */
+    private static final class Progress {
+        String smoke = "";
+        Totals overlap = new Totals();
+        Totals separate = new Totals();
+    }
 
     /** candidate: a smoke mismatch is recorded and both workloads still run (the plan's rule for samples). */
-    private static Measured measure(String slot, Path classes, Path migration, Path evidence,
-                                    PrintWriter log, boolean diagnostic, boolean candidate) throws Exception {
+    private static void measure(String slot, Path classes, Path migration, Path evidence, PrintWriter log,
+                                boolean diagnostic, boolean candidate, Progress progress) throws Exception {
         var port = new ExposedPort(5432);
         try (var postgres = new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("booking_study").withLabel("pgrace.study", "arm-c")
@@ -430,16 +442,18 @@ class BookingGateTest {
                 if (diagnostic) {
                     try {
                         DiagnosticCapture.settings(db, evidence.resolve("postgresql-settings.tsv"));
-                        return new Measured(true, diagnosticWorkload(db, apps, evidence, log), null);
+                        progress.overlap = diagnosticWorkload(db, apps, evidence, log);
+                        return;
                     } finally {
                         DiagnosticCapture.serverLog(postgres, evidence, log);
                     }
                 }
                 boolean smoke = smoke(db, apps, log); // an unexpected smoke error throws: no race
+                progress.smoke = smoke ? "PASS" : "MISMATCH";
                 if (!smoke && !candidate) throw new AssertionError("Control smoke mismatch: " + slot);
                 if (!smoke) log.printf("smoke mismatch recorded for %s; racing per the plan%n", slot);
-                var overlap = workload(db, apps, true, log);
-                return new Measured(smoke, overlap, workload(db, apps, false, log));
+                workload(db, apps, true, log, progress.overlap);
+                workload(db, apps, false, log, progress.separate);
             }
         }
     }
@@ -524,13 +538,12 @@ class BookingGateTest {
                 && after.stream().anyMatch(row -> row.id() == id && row.matches(call) && !before.contains(row));
     }
 
-    private static Totals workload(StudyDb db, List<App> apps, boolean overlapping, PrintWriter log) throws Exception {
-        var totals = new Totals();
+    private static void workload(StudyDb db, List<App> apps, boolean overlapping, PrintWriter log, Totals totals)
+            throws Exception {
         try {
             for (int trial = 1; trial <= TRIALS; trial++) {
                 trial(db, apps, overlapping ? trial : TRIALS + trial, overlapping, totals, log);
             }
-            return totals;
         } finally {
             log.printf("summary workload=%s complete=%d/%d overlap=%d crossInstance=%d dbMismatch=%d apiMismatch=%d "
                             + "errors=%d conflicts=%d%n", overlapping ? "overlap" : "non-overlap", totals.complete,

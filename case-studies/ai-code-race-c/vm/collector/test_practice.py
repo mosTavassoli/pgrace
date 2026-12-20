@@ -214,13 +214,16 @@ SONNET = native(1)
 OPENAI_MODEL = {"id": "gpt-6.2-astra", "providerID": "openai", "variant": "default"}
 
 
-def export_with(step, content, model=MODEL, answer="", tools=(), users=None):
-    """Export shape of pinned OpenCode 2.3.2 (offline e2e): the file is inlined into the user text."""
+def export_with(step, content, model=MODEL, answer="", tools=(), users=None, answers=None):
+    """Export shape of pinned OpenCode 2.3.2 (offline e2e): the file is inlined into the user text, and each
+    step is its own assistant message (a refused tool call is one message, the answer the next)."""
     users = [P.expected_user_text(step, content)] if users is None else users
-    assistant = [{"type": "tool", "id": i, "name": n, "executed": ex, "state": {"status": st}} for i, n, ex, st in tools]
+    blocks = [{"type": "tool", "id": i, "name": n, "executed": ex, "state": {"status": st}} for i, n, ex, st in tools]
+    steps = ([blocks] if blocks else []) + [[{"type": "text", "text": a}] for a in (answers or [answer])]
+    # Assistant IDs equal the run stream's step message IDs (offline e2e): msg_a, msg_b, ...
     return json.dumps({"info": {"id": SID, "model": model}, "messages": [
         {"type": "agent-switched"}, *({"type": "user", "text": u, "files": []} for u in users),
-        {"type": "assistant", "model": model, "content": [*assistant, {"type": "text", "text": answer}]}]})
+        *({"type": "assistant", "id": f"msg_{chr(97 + i)}", "model": model, "content": c} for i, c in enumerate(steps))]})
 
 
 def strict_files(*lines, export, step, content, extra=None):
@@ -238,6 +241,11 @@ def strict_files(*lines, export, step, content, extra=None):
 
 CODE_TEXT = "```java\nclass BookingService {}\n```"
 CODE = ev("text", type="text", text=CODE_TEXT)
+# A second step has its own message ID, as in the real stream.
+STEP_B = ev("step_start", type="step-start", messageID="msg_b")
+FINISH_B = ev("step_finish", type="step-finish", reason="stop", messageID="msg_b")
+CODE_B = ev("text", type="text", text=CODE_TEXT, messageID="msg_b")
+WORD_B = ev("text", type="text", text="armc-word-0123456789abcdef", messageID="msg_b")
 DENIED_ID = ev("tool_use", type="tool", id="toolu_1", tool="read", state={"status": "error", "error": "denied"})
 RAN_ID = ev("tool_use", type="tool", id="toolu_1", tool="read", state={"status": "completed"})
 NATIVE_READ = native(1, [{"type": "tool_use", "id": "toolu_1", "name": "mcp__opencode__read"}])
@@ -261,7 +269,7 @@ class AttachTest(unittest.TestCase):
 
     def test_refused_tool_is_excluded(self):
         word = ev("text", type="text", text="armc-word-0123456789abcdef")
-        v = self.run_(STEP, DENIED_ID, FINISH, STEP, word, FINISH, tools=[("toolu_1", "read", False, "error")],
+        v = self.run_(STEP, DENIED_ID, FINISH, STEP_B, WORD_B, FINISH_B, tools=[("toolu_1", "read", False, "error")],
                       transcripts=(NATIVE_READ + "\n" + NATIVE_SECOND,))[0]
         self.assertEqual(v, "EXCLUDE")
 
@@ -309,21 +317,21 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(self.run_(STEP, CODE, FINISH, export=two)[0], "STOP")
 
     def test_refused_tool_excludes_executed_fails_unclear_stops(self):
-        refused = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "read", False, "error")],
+        refused = self.run_(STEP, DENIED_ID, FINISH, STEP_B, CODE_B, FINISH_B, tools=[("toolu_1", "read", False, "error")],
                             transcripts=[NATIVE_READ + "\n" + NATIVE_SECOND])
         self.assertEqual(refused[0], "EXCLUDE", refused[1])
-        ran = self.run_(STEP, RAN_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "read", True, "completed")])
+        ran = self.run_(STEP, RAN_ID, FINISH, STEP_B, CODE_B, FINISH_B, tools=[("toolu_1", "read", True, "completed")])
         self.assertEqual(ran[0], "FAIL")
-        self.assertEqual(self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH,
+        self.assertEqual(self.run_(STEP, DENIED_ID, FINISH, STEP_B, CODE_B, FINISH_B,
                                    tools=[("toolu_1", "read", None, "error")])[0], "STOP")
         # A native tool request with no OpenCode record cannot pass as one clean answer.
         self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[NATIVE_READ])[0], "STOP")
 
     def test_tool_records_must_match_by_id_and_name(self):
         # Astra/Sol counterexample: a refused read in the stream, another tool in the export, no native record.
-        other = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_1", "write", False, "error")])
+        other = self.run_(STEP, DENIED_ID, FINISH, STEP_B, CODE_B, FINISH_B, tools=[("toolu_1", "write", False, "error")])
         self.assertEqual(other[0], "STOP")
-        moved = self.run_(STEP, DENIED_ID, FINISH, STEP, CODE, FINISH, tools=[("toolu_9", "read", False, "error")],
+        moved = self.run_(STEP, DENIED_ID, FINISH, STEP_B, CODE_B, FINISH_B, tools=[("toolu_9", "read", False, "error")],
                           transcripts=[NATIVE_READ + "\n" + NATIVE_SECOND])
         self.assertEqual(moved[0], "STOP")
 
@@ -378,6 +386,38 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(self.run_(STEP, CODE, calls)[0], "STOP")  # tool-calls finish without tool records
         self.assertEqual(self.run_(ev("error"), answer="")[0], "STOP")  # error-only stream, zero steps
 
+    def test_round4_native_results_assistant_order_and_raw_execution(self):
+        # A successful native tool result is execution (FAIL); an error result with no request is STOP.
+        ok_result = json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_5", "content": "file text"}]}})
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[SONNET + "\n" + ok_result])[0], "FAIL")
+        err_result = json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_5", "is_error": True, "content": "denied"}]}})
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[SONNET + "\n" + err_result])[0], "STOP")
+        # An extra assistant message before the user request is STOP.
+        export = json.loads(export_with("study", REQUEST, answer=CODE_TEXT))
+        export["messages"].insert(1, {"type": "assistant", "model": MODEL, "content": [{"type": "text", "text": ""}]})
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=json.dumps(export))[0], "STOP")
+        # executed: true in an otherwise malformed export is still FAIL.
+        broken = json.dumps({"info": {"id": SID}, "messages": [
+            {"type": "assistant", "content": [{"type": "tool", "id": "toolu_1", "executed": True}]}, 7]})
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=broken)[0], "FAIL")
+
+    def test_sol_round4_split_canary_message_model_and_request_model(self):
+        half = len(CANARY) // 2
+        a = ev("text", type="text", text=CANARY[:half])
+        b = ev("text", type="text", text=CANARY[half:])
+        self.assertEqual(self.run_(STEP, a, b, FINISH, answer=CANARY)[0], "FAIL")
+        # Correct info.model, but the assistant message itself names another model.
+        export = json.loads(export_with("study", REQUEST, answer=CODE_TEXT))
+        export["messages"][-1]["model"] = {"id": "opus", "providerID": "claude-agent", "variant": "default"}
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=json.dumps(export))[0], "STOP")
+        # The linked api-request asked for Haiku although the response says Sonnet.
+        haiku_request = SONNET.replace('{"type": "api-request", "id": "api_1"}',
+                                       '{"type": "api-request", "id": "api_1", "params": {"model": "claude-haiku-5-5"}}')
+        self.assertIn("claude-haiku-5-5", haiku_request)
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[haiku_request])[0], "STOP")
+
     def test_fail_is_never_downgraded(self):
         both = CANARY + ' "access_token": 1'
         self.assertEqual(self.run_(STEP, ev("text", type="text", text=both), FINISH, answer=both)[0], "FAIL")
@@ -385,7 +425,8 @@ class StudyTest(unittest.TestCase):
 
     def test_retry_steps_exit_or_no_answer_exclude(self):
         self.assertEqual(self.run_(STEP, ev("retry"), CODE, FINISH)[0], "EXCLUDE")
-        self.assertEqual(self.run_(STEP, CODE, FINISH, STEP, CODE, FINISH, answer=CODE_TEXT * 2)[0], "EXCLUDE")
+        two_steps = export_with("study", REQUEST, answers=[CODE_TEXT, CODE_TEXT])
+        self.assertEqual(self.run_(STEP, CODE, FINISH, STEP_B, CODE_B, FINISH_B, export=two_steps)[0], "EXCLUDE")
         self.assertEqual(self.run_(STEP, CODE, FINISH, code=124)[0], "EXCLUDE")
         self.assertEqual(self.run_(STEP, FINISH, answer="")[0], "EXCLUDE")
         self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[SONNET + "\n" + native(2)])[0], "EXCLUDE")

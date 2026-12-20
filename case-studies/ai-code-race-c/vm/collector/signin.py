@@ -447,7 +447,7 @@ def port_free(port):
 
 # --- units --------------------------------------------------------------------------------------------
 
-def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False, max_sec=900):
+def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False, max_sec=900, read_only=()):
     env = dict(COMMON_ENV)
     for key, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
                      ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"),
@@ -467,6 +467,9 @@ def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False, ma
         "-p", "ProtectHome=yes", "-p", "PrivateTmp=yes", "-p", "PrivateDevices=yes",
         "-p", "InaccessiblePaths=/run", "-p", "InaccessiblePaths=/var/lib/armc",
         "-p", f"ReadWritePaths={slot}", *network,
+        # Root-written inputs (config, attachment) are read-only mounts inside the unit: they cannot change
+        # between the checks and the send.
+        *(x for path in read_only for x in ("-p", f"ReadOnlyPaths={path}")),
         "-p", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
         "-p", "ProtectProc=invisible", "-p", "KillMode=control-group", "-p", f"RuntimeMaxSec={int(max_sec)}",
         # systemd expands $VAR/${VAR} in the command line (systemd 249 has no opt-out), so every
@@ -902,8 +905,9 @@ def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
           f"then up to {limit // 60} minutes)...", flush=True)
     unit_max, wait_max = P.unit_budget(step)  # every phase cap inside the unit, plus margins
     try:
+        frozen = [slot / "config" / "opencode"] + ([slot / "work" / P.ATTACH[step]] if step in P.ATTACH else [])
         p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out, P.config(kind, slot / "claude")),
-                                        hosts, allow, max_sec=unit_max),
+                                        hosts, allow, max_sec=unit_max, read_only=frozen),
                            env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=wait_max)
         code, err = p.returncode, p.stderr or ""
@@ -926,21 +930,34 @@ def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
 def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, transcripts_before, counters, events,
                     expect=None):
     """Collect records from the sealed slot, analyze them, and write private evidence."""
-    files = {}
-    out_fd = open_dir(slot, ("work", out.name))
+    files, read_errors = {}, []
     try:
-        for f in P.OUT_FILES:
-            try:
-                files[f] = read_at(out_fd, f)
-            except FileNotFoundError:
-                pass
-    finally:
-        os.close(out_fd)
+        out_fd = open_dir(slot, ("work", out.name))
+    except Exception as exc:
+        out_fd, read_errors = None, [f"output directory: {type(exc).__name__}"]
+    if out_fd is not None:
+        try:
+            for f in P.OUT_FILES:
+                try:
+                    files[f] = read_at(out_fd, f)
+                except FileNotFoundError:
+                    pass
+                except Exception as exc:  # oversized, not a regular file, unreadable
+                    read_errors.append(f"{f}: {type(exc).__name__}")
+        finally:
+            os.close(out_fd)
     transcripts = []
-    for rel, size in sorted(transcript_sizes(slot).items()):
+    try:
+        sizes = sorted(transcript_sizes(slot).items())
+    except Exception as exc:
+        sizes, read_errors = [], read_errors + [f"transcripts: {type(exc).__name__}"]
+    for rel, size in sizes:
         before = transcripts_before.get(rel, 0)
-        guard.need(size >= before, "a native transcript shrank during the run")
-        transcripts.append(read_transcript(slot, rel, before))
+        try:
+            guard.need(size >= before, "a native transcript shrank during the run")
+            transcripts.append(read_transcript(slot, rel, before))
+        except Exception as exc:
+            read_errors.append(f"transcript {'/'.join(rel)}: {type(exc).__name__}")
     try:
         cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
     except Exception:  # unreadable or replaced: decided below, after the records are analyzed
@@ -951,6 +968,13 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
                                           provider=P.PROVIDER[name.split("-", 1)[0]], expect=expect,
                                           model=P.MODELS[kind(name)] if strict else None,
                                           config=cfg_expected if strict else None)
+    answer = P.first_answer(files.get("run.jsonl", ""))
+    try:
+        answer.encode("utf-8")
+    except UnicodeEncodeError:
+        read_errors.append("answer cannot be written verbatim as UTF-8")
+    if read_errors and verdict != "FAIL":
+        verdict, reasons = "STOP", [f"records could not be read completely: {read_errors}", *reasons]
     if cfg_now != cfg_hash and verdict != "FAIL":  # never downgrade a boundary breach
         verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
     if strict and verdict != "FAIL" and ("error" in counters["after"] or not counters["drops_after"]):
@@ -978,7 +1002,7 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
     sums = []
 
     def write(fname, text):
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "backslashreplace")  # never crash; a non-verbatim answer is already STOP
         fd = os.open(dest / fname, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         os.fchown(fd, mos.pw_uid, mos.pw_gid)
         with os.fdopen(fd, "wb") as f:
@@ -991,7 +1015,7 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         for i, text in enumerate(transcripts):
             write(f"claude-transcript-{i}.jsonl", text)
         if step == "study":
-            write("answer.md", P.first_answer(files.get("run.jsonl", "")))  # the first answer, verbatim
+            write("answer.md", answer)  # the first answer, verbatim
     write("summary.json", json.dumps(summary, indent=2, sort_keys=True) + "\n")
     write("SHA256SUMS", "\n".join(sums) + "\n")
     events.write(f"practice verdict {verdict}: {reasons}\n")
@@ -1160,7 +1184,7 @@ def main():
                     signal.signal(s, h)
             if problems:
                 raise SystemExit(3)
-        if practice and code in (94, 95) and not sent_marker(slot, out):
+        if practice and not sent_marker(slot, out):
             # The wrapper stopped before writing sent_at: nothing was sent, so the step is unused.
             # State first; the optional diagnostics below must not be able to strand the step.
             state["done"].remove(mode)
@@ -1168,7 +1192,8 @@ def main():
             write_state(name, state)
             events.write(f"not sent (exit {code}); step left unused\n")
             why = ("the model is not offered" if code == 94 else
-                   "model listing, the attachment or the effective-config check failed")
+                   "model listing, the attachment or the effective-config check failed" if code == 95 else
+                   "the step stopped before the send marker was written")
             # Fixed text only; the unit's own diagnostic lines were already filtered in run_practice.
             print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused.", flush=True)
             raise SystemExit(4)

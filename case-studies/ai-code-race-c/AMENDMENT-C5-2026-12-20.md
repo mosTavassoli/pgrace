@@ -149,8 +149,9 @@ opencode run --server http://127.0.0.1:<port> -m <model> --agent arm-c-text --fo
 `PROMPT.txt` is built by `booking.harness.PromptAttachment` from `prompt/`, unchanged since
 the approved fixture revision `f902924`. **Frozen SHA-256:
 `74d5662179b0b98722ee3839562698f1a0a002c4cb7590ed0766407fd9aef503`** (5,506 bytes). The
-helper checks this hash before reserving the step, and again re-reads the slot's copy
-after the run. The run may take up to 15 minutes; every phase has its own deadline. Only
+helper checks this hash before reserving the step, mounts the slot's copy and the slot
+config read-only inside the unit, and re-reads the copy after the run. A step counts as
+sent only if the wrapper wrote its send marker immediately before `opencode run`. The run may take up to 15 minutes; every phase has its own deadline. Only
 one helper can run at a time (an exclusive lock held through cleanup).
 
 Each study slot gets one verdict from fixed rules:

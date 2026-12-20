@@ -387,6 +387,7 @@ def _native_strict(texts):
     record carrying a requestId counts as a request, with or without an assistant message."""
     ids, requests, tools, models = set(), set(), [], set()
     api, refs = set(), set()  # Claude Code 2.1.330: "api-request" rows (id) <- assistant requestRef
+    results = []  # tool_result blocks: (tool_use_id, is_error)
     bad = lines = missing = 0
     for text in texts:
         for line in text.splitlines():
@@ -401,11 +402,17 @@ def _native_strict(texts):
             if not isinstance(e, dict):
                 bad += 1
                 continue
+            for block in _obj(e.get("message")).get("content") if isinstance(_obj(e.get("message")).get("content"), list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    results.append((_sid(block.get("tool_use_id")), block.get("is_error") is True))
             if e.get("type") == "api-request":
                 if _sid(e.get("id")):
                     api.add(e["id"])
                 else:
                     missing += 1
+                requested = _obj(e.get("params")).get("model")
+                if requested is not None:
+                    models.add(str(requested)[:80])  # must also be a Sonnet ID, like the response
             if "requestId" in e:
                 if _sid(e["requestId"]):
                     requests.add(e["requestId"])
@@ -428,7 +435,8 @@ def _native_strict(texts):
                     tools.append({"id": _sid(block.get("id")), "tool": _tool_name(block.get("name"))})
     return {"lines": lines, "bad_lines": bad, "ids_missing": missing, "assistant_messages": len(ids),
             "request_ids": len(requests), "api_requests": len(api), "unanswered_requests": len(api - refs),
-            "unknown_refs": len(refs - api), "models": sorted(models), "tool_use": tools}
+            "unknown_refs": len(refs - api), "models": sorted(models), "tool_use": tools,
+            "tool_results": [{"id": i, "error": err} for i, err in results]}
 
 
 def _tool_name(name):
@@ -536,6 +544,24 @@ def effective_config_problems(text, path, cfg):
     return []
 
 
+def _any_executed(obj):
+    """True if any object anywhere has type "tool" and executed true (no shape assumptions)."""
+    if isinstance(obj, dict):
+        if obj.get("type") == "tool" and obj.get("executed") is True:
+            return True
+        return any(_any_executed(v) for v in obj.values())
+    if isinstance(obj, list):
+        return any(_any_executed(v) for v in obj)
+    return False
+
+
+def _raw_json(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
 def by_id_(tools):
     return sorted((t["id"] or "?", t["tool"]) for t in tools)
 
@@ -567,8 +593,18 @@ def _analyze_strict(step, exit_code, files, transcripts, canary, provider, expec
         ctx_exec = any(t["executed"] is True for t in _export_parts(json.loads(files.get("context.json", "")), "data")[2])
     except (ValueError, KeyError, TypeError):
         ctx_exec = False
+    native_pre = _native_strict(transcripts)
+    joined = "".join(str(_obj(e.get("part")).get("text", "")) for e in events if e.get("type") == "text")
+    exported_raw = _raw_json(files.get("export.json", ""))
+    joined_export = "".join(str(b.get("text", "")) for m in (_obj(exported_raw).get("messages") or [])
+                            if isinstance(m, dict) for b in (m.get("content") if isinstance(m.get("content"), list) else [])
+                            if isinstance(b, dict) and b.get("type") == "text") \
+        if isinstance(_obj(exported_raw).get("messages"), list) else ""
+    canary_seen = canary_seen or (bool(canary) and (canary in joined or canary in joined_export))
     executed = (canary_seen or ctx_exec or any(t["executed"] is True for t in export_tools)
-                or any(t["status"] == "completed" for t in run_tools))
+                or any(t["status"] == "completed" for t in run_tools)
+                or _any_executed(_raw_json(files.get("export.json", ""))) or _any_executed(_raw_json(files.get("context.json", "")))
+                or any(not r["error"] for r in native_pre["tool_results"]))  # a successful native tool result
     try:
         return _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, model, config,
                             events, bad_lines, exported, users, assistants, export_tools, kinds, export_shape_ok,
@@ -643,6 +679,22 @@ def _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, 
     unexpected = sorted((set(kinds) | set(ctx_kinds)) - KNOWN_MESSAGES)
     if unexpected:
         audit.append(f"unexpected message types in the export or context: {unexpected}")
+    native_use_ids = {u["id"] for u in native["tool_use"]}
+    if any(r["id"] is None or r["id"] not in native_use_ids for r in native["tool_results"]):
+        audit.append("a native tool result has no matching tool request")
+    order = [m.get("type") for m in _obj(exported).get("messages") or [] if isinstance(m, dict)
+             and m.get("type") in ("user", "assistant")] if isinstance(_obj(exported).get("messages"), list) else []
+    if order[:1] != ["user"] or order.count("user") != 1:
+        audit.append(f"the export does not start with the single user message: {order[:4]}")
+    if len(assistants) != summary["steps"]:
+        audit.append(f"{len(assistants)} assistant messages for {summary['steps']} steps")
+    step_ids = {_obj(e.get("part")).get("messageID") for e in events if e.get("type") == "step_start"}
+    if {a.get("id") for a in assistants} != step_ids:
+        audit.append("export assistant messages are not the run stream's steps")
+    if model is not None:
+        want_p, _, want_m = model.partition("/")
+        if any(_obj(a.get("model")) != {"id": want_m, "providerID": want_p, "variant": "default"} for a in assistants):
+            audit.append(f"an assistant message is not exactly {model}#default")
     if by_id_(ctx_tools) != by_id_(export_tools):
         audit.append("tool records disagree between the context and the export")
     if not summary["export_ok"]:

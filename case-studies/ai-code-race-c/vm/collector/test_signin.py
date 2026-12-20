@@ -286,6 +286,13 @@ class UnitCommandTest(unittest.TestCase):
         self.assertEqual(cmd[-1], 'P="$$1"; echo $${#X}')
         self.assertNotIn("$", "".join(p.replace("$$", "") for p in cmd))
 
+    def test_root_inputs_are_read_only_in_the_unit(self):
+        slot = PurePosixPath("/var/lib/armc-collector/slots/claude-study-01")
+        cmd = S.unit_command("u", slot, ["/bin/true"], read_only=[slot / "config" / "opencode", slot / "work" / "PROMPT.txt"])
+        self.assertIn(f"ReadOnlyPaths={slot}/config/opencode", cmd)
+        self.assertIn(f"ReadOnlyPaths={slot}/work/PROMPT.txt", cmd)
+        self.assertLess(cmd.index(f"ReadWritePaths={slot}"), cmd.index(f"ReadOnlyPaths={slot}/work/PROMPT.txt"))
+
     def test_online_unit_has_exact_ip_filter_and_pinned_hosts(self):
         cmd = S.unit_command("u", PurePosixPath("/s"), ["true"], hosts="/h", allow=["1.2.3.4"])
         self.assertIn("IPAddressDeny=any", cmd)

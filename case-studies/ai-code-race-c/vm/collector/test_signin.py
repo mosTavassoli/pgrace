@@ -201,6 +201,47 @@ class PracticeOrderTest(unittest.TestCase):
         self.assertNotIn("claude-practice", S.progression("claude-study-01"))
 
 
+class C6Test(unittest.TestCase):
+    def test_dns_check_is_an_exact_port(self):
+        chain = "tcp dport 53412 ct direction original accept\ntcp sport 53412 ct direction reply accept"
+        self.assertIsNone(__import__("re").search(r"\bdport 53\b", chain))
+        self.assertIsNotNone(__import__("re").search(r"\bdport 53\b", "udp dport 53 accept"))
+
+    def release(self, state, log_text, outs):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp)
+            (ev / "signin-openai-study-05-openai-study-ab12cd.log").write_text(log_text, encoding="utf-8")
+            saved = {}
+            with patch.object(S, "read_state", return_value=state), \
+                    patch.object(S, "write_state", side_effect=lambda n, d: saved.update(d)), \
+                    patch.object(S, "open_dir", return_value=0), patch.object(S.os, "close"), \
+                    patch.object(S.os, "listdir", side_effect=lambda fd: outs if fd == 0 else []), \
+                    patch.object(S.guard, "boot_id", create=True, return_value="b"), patch("builtins.print"):
+                S.release_unsent(ev, "openai-study-05", Path("/slot"), io.StringIO())
+            return saved
+
+    NEVER_STARTED = "mode=openai-study slot=openai-study-05 boot=b\nslot phase: 6 destinations\n" \
+                    "cleanup problems: none; step exit None\n"
+
+    def test_releases_only_a_step_that_never_started(self):
+        state = {"kind": "openai", "done": ["openai-login", "openai-study"], "failed": "openai-study"}
+        saved = self.release(dict(state, done=list(state["done"])), self.NEVER_STARTED, [])
+        self.assertEqual(saved["done"], ["openai-login"])
+        self.assertNotIn("failed", saved)
+        self.assertEqual(saved["released"][0]["step"], "openai-study")
+
+    def test_refuses_when_the_unit_started_or_evidence_exists(self):
+        state = {"kind": "openai", "done": ["openai-login", "openai-study"], "failed": "openai-study"}
+        started = self.NEVER_STARTED + "openai-study: unit start at 2026-12-20T07:30:00+00:00\n"
+        for text, outs, st in ((started, [], state), (self.NEVER_STARTED.replace("none", "x"), [], state),
+                               (self.NEVER_STARTED, [], dict(state, **{"verdict_openai-study": "STOP"})),
+                               (self.NEVER_STARTED, [], {"kind": "openai", "done": ["openai-login"]}),
+                               (self.NEVER_STARTED, ["out-openai-study-1a2b"], state)):  # output dir not empty
+            with self.subTest(text=text[-40:], st=st), self.assertRaises(RuntimeError):
+                self.release(dict(st, done=list(st["done"])), text, outs)
+
+
 class StudyGateTest(unittest.TestCase):
     CLAUDE_DONE = ["claude-login", "claude-connect", "claude-practice", "claude-bait", "claude-attach"]
     OPENAI_DONE = ["openai-login", "openai-practice", "openai-bait", "openai-attach"]

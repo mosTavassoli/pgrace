@@ -6,6 +6,7 @@
   signin.py STEP      EVIDENCE NAME     NIC connected; STEP = claude-login | claude-connect | openai-login
   signin.py PRACTICE  EVIDENCE NAME     NIC connected; PRACTICE = claude-practice | claude-bait | claude-attach |
                                         openai-practice | openai-bait | openai-attach (after the slot's sign-in)
+  signin.py release-unsent EVIDENCE NAME   undo a message step whose unit provably never started (C6)
   signin.py STUDY     EVIDENCE NAME     NIC connected; STUDY = claude-study | openai-study, in a study slot
                                         (claude-study-01, openai-study-01 ... openai-study-05, Amendment C5)
 
@@ -435,7 +436,9 @@ def verify_signin_rules(allow, port):
     if port:
         guard.need(f"tcp dport {port} ct direction original" in chain and f"tcp sport {port} ct direction reply"
                    in chain, "loopback server rules missing")
-    guard.need("dport 53" not in chain, "DNS rule present")
+    # Exact port: the loopback server port is random in 20000-59999 and may start with 53 (openai-study-05,
+    # 20 December: "dport 53xxx" was misread as DNS; stopped before the unit started, nothing sent).
+    guard.need(re.search(r"\bdport 53\b", chain) is None, "DNS rule present")
     print(f"PASS loaded signin phase: {len(allow)} destinations on 443"
           + (f", loopback only to port {port}" if port else ", no loopback"), flush=True)
 
@@ -1059,6 +1062,42 @@ def raise_interrupt(signum, frame):
     raise Interrupted(f"signal {signum}")
 
 
+def release_unsent(ev, name, slot, events):
+    """Amendment C6: undo the reservation of a message step whose unit provably never started.
+
+    Allowed only if the slot's last recorded step is that message step, it is still marked failed and has
+    no verdict, its single attempt log has a clean cleanup and no "unit start" line (run_practice writes
+    that line before the unit is created), and every output directory of that step is empty."""
+    state = read_state(name)
+    step = state["done"][-1] if state["done"] else None
+    guard.need(step in PRACTICE and state.get("failed") == step and f"verdict_{step}" not in state,
+               "release-unsent: the last step is not an unfinished message step")
+    logs = sorted(p for p in ev.iterdir() if p.name.startswith(f"signin-{name}-{step}-") and p.name.endswith(".log"))
+    guard.need(len(logs) == 1, f"release-unsent: expected one attempt log for {step}, found {len(logs)}")
+    text = logs[0].read_text(encoding="utf-8")
+    guard.need("unit start" not in text and "unit exit" not in text and "sending one fixed message" not in text,
+               "release-unsent: the attempt log shows the unit started")
+    guard.need("cleanup problems: none" in text, "release-unsent: the attempt's cleanup was not verified")
+    fd = open_dir(slot, ("work",))
+    try:
+        outs = [n for n in os.listdir(fd) if n.startswith(f"out-{step}-")]
+    finally:
+        os.close(fd)
+    for out in outs:
+        ofd = open_dir(slot, ("work", out))
+        try:
+            guard.need(not os.listdir(ofd), f"release-unsent: {out} is not empty")
+        finally:
+            os.close(ofd)
+    state["done"].pop()
+    del state["failed"]
+    state.setdefault("released", []).append({"step": step, "log": logs[0].name, "boot": guard.boot_id()})
+    write_state(name, state)
+    events.write(f"release-unsent: {step} released; attempt log {logs[0].name}; output dirs {len(outs)} empty\n")
+    print(f"PASS release-unsent: {step} never started its unit (log {logs[0].name}); the step can run once.",
+          flush=True)
+
+
 LOCK = "/run/armc-signin.lock"
 
 
@@ -1101,7 +1140,7 @@ def main():
     _lock = acquire_lock()
     guard.need(len(sys.argv) == 4, __doc__)
     mode, evidence, name = sys.argv[1:]
-    guard.need(mode in ("new-slot", "dry-run", *COMMANDS, *PRACTICE), __doc__)
+    guard.need(mode in ("new-slot", "dry-run", "release-unsent", *COMMANDS, *PRACTICE), __doc__)
     guard.need(NAME.fullmatch(name) is not None, "slot name must be dryrun-*, claude-* or openai-* (a-z 0-9 -)")
     guard.trusted_stage()
     check_tools()
@@ -1122,6 +1161,9 @@ def main():
             events.write("new sealed slot created\n")
             return
         slot = check_slot(name, collector)
+        if mode == "release-unsent":
+            release_unsent(ev, name, slot, events)
+            return
         state = next_step(name, mode)
         if mode.endswith("-study"):
             study_gate(name)

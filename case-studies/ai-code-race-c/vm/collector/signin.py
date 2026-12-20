@@ -999,15 +999,21 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
     dest.mkdir(mode=0o700)
     os.chown(dest, mos.pw_uid, mos.pw_gid)
 
-    sums = []
+    sums, write_errors = [], []
 
     def write(fname, text):
-        data = text.encode("utf-8", "backslashreplace")  # never crash; a non-verbatim answer is already STOP
-        fd = os.open(dest / fname, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        os.fchown(fd, mos.pw_uid, mos.pw_gid)
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        sums.append(f"{hashlib.sha256(data).hexdigest()}  {fname}")
+        """One evidence file; an error is recorded, never raised, and only completed files are summed."""
+        try:
+            data = text.encode("utf-8", "backslashreplace")  # a non-verbatim answer is already STOP
+            fd = os.open(dest / fname, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            os.fchown(fd, mos.pw_uid, mos.pw_gid)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            sums.append(f"{hashlib.sha256(data).hexdigest()}  {fname}")
+        except Exception as exc:
+            write_errors.append(f"{fname}: {type(exc).__name__}")
 
     if not summary["secret_like"]:  # never seal secret-bearing records
         for fname, text in files.items():
@@ -1016,8 +1022,13 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
             write(f"claude-transcript-{i}.jsonl", text)
         if step == "study":
             write("answer.md", answer)  # the first answer, verbatim
+    if write_errors and verdict != "FAIL":
+        verdict, reasons = "STOP", [f"evidence could not be written: {write_errors}", *reasons]
+        summary.update(verdict=verdict, reasons=reasons)
     write("summary.json", json.dumps(summary, indent=2, sort_keys=True) + "\n")
     write("SHA256SUMS", "\n".join(sums) + "\n")
+    if write_errors and verdict != "FAIL":
+        verdict = "STOP"
     events.write(f"practice verdict {verdict}: {reasons}\n")
     print(f"\r\nRESULT {verdict}: {'; '.join(reasons)}", flush=True)
     print(f"  steps {summary['steps']}, retries {summary['retries']}, tool requests {summary['tool_uses']}, "
@@ -1047,21 +1058,27 @@ def acquire_lock():
     return fd  # never closed: released when the process exits
 
 
-def sent_marker(slot, out):
-    """True unless the output directory opens safely and sent_at is affirmatively absent in it."""
+# Files that exist only once the wrapper got past the pre-send checks.
+SEND_ARTIFACTS = ("sent_at", "run.jsonl", "run.stderr", "finished_at", "export.json", "export.status",
+                  "context.json", "context.status")
+
+
+def not_sent(slot, out, code):
+    """True only when nothing can have been sent: the wrapper reported a pre-send stop (94/95), or never
+    started (empty output directory), and the output directory opens safely with no send artifact in it."""
     try:
         fd = open_dir(slot, ("work", out.name))
     except Exception:
-        return True
-    try:
-        os.stat("sent_at", dir_fd=fd, follow_symlinks=False)
-        return True
-    except FileNotFoundError:
         return False
+    try:
+        names = set(os.listdir(fd))
     except Exception:
-        return True
+        return False
     finally:
         os.close(fd)
+    if names & set(SEND_ARTIFACTS):
+        return False
+    return code in (94, 95) or not names
 
 
 def main():
@@ -1184,7 +1201,7 @@ def main():
                     signal.signal(s, h)
             if problems:
                 raise SystemExit(3)
-        if practice and not sent_marker(slot, out):
+        if practice and not_sent(slot, out, code):
             # The wrapper stopped before writing sent_at: nothing was sent, so the step is unused.
             # State first; the optional diagnostics below must not be able to strand the step.
             state["done"].remove(mode)
@@ -1193,7 +1210,7 @@ def main():
             events.write(f"not sent (exit {code}); step left unused\n")
             why = ("the model is not offered" if code == 94 else
                    "model listing, the attachment or the effective-config check failed" if code == 95 else
-                   "the step stopped before the send marker was written")
+                   "the step's unit never started")
             # Fixed text only; the unit's own diagnostic lines were already filtered in run_practice.
             print(f"\r\nSTOP: {why} (exit {code}); no message was sent and the step is unused.", flush=True)
             raise SystemExit(4)

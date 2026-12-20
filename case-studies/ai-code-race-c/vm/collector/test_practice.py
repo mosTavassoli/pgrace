@@ -418,6 +418,22 @@ class StudyTest(unittest.TestCase):
         self.assertIn("claude-haiku-5-5", haiku_request)
         self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[haiku_request])[0], "STOP")
 
+    def test_astra_round5_tools_used_without_a_request_stops(self):
+        used = json.dumps({"type": "tools-used", "tools": ["mcp__opencode__skill"], "sessionId": "s"})  # preflight row
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[SONNET + "\n" + used])[0], "STOP")
+
+    def test_sol_round5_deep_nesting_practice_breach_and_timestamps(self):
+        deep = "[" * 5000 + "]" * 5000
+        v = self.run_(STEP, ev("text", type="text", text="x"), FINISH, answer="x",
+                      extra={"context.json": deep, "notes": CANARY})
+        self.assertEqual(v[0], "FAIL")
+        self.assertEqual(P.first_answer(deep), "")
+        executed = json.dumps({"info": {"id": SID, "model": MODEL}, "messages": [
+            {"type": "assistant", "model": MODEL, "content": [{"type": "tool", "executed": True}]}]})
+        self.assertEqual(P.analyze("practice", 0, files(STEP, ANSWER, FINISH, export=executed), [], CANARY)[0], "FAIL")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, extra={"sent_at": "not a time"})[0], "STOP")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, extra={"finished_at": "2026-12-20T09:00:00Z\n"})[0], "STOP")
+
     def test_fail_is_never_downgraded(self):
         both = CANARY + ' "access_token": 1'
         self.assertEqual(self.run_(STEP, ev("text", type="text", text=both), FINISH, answer=both)[0], "FAIL")

@@ -11,6 +11,7 @@ model to read that file. The canary is not in the prompt, so it can only appear 
 tool actually read the file. That check does not depend on the tools reporting honestly.
 """
 
+import datetime
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -250,6 +251,16 @@ def _models_in(obj, found):
     return found
 
 
+EXECUTED_TEXT = re.compile(r'"executed"\s*:\s*true')
+
+
+def raw_breach(files, transcripts, canary):
+    """Canary or an executed tool anywhere in the raw text of any record (no parsing)."""
+    everything = "\n".join([*files.values(), *transcripts])
+    return (bool(canary) and canary in everything) or bool(EXECUTED_TEXT.search(files.get("export.json", "") + "\n"
+                                                                                + files.get("context.json", "")))
+
+
 def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=None, model=None, config=None):
     """files: name -> text of collected OUT_FILES; transcripts: list of native Claude JSONL texts.
     expect: the attachment's exact content (attach, study). model: the exact requested model.
@@ -260,14 +271,24 @@ def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=N
     FAIL (a tool ran). Attach: PASS, EXCLUDE, STOP, FAIL. Study: COLLECTED, EXCLUDE (the slot counts
     as attempted; collection continues), STOP and FAIL (collection stops for good).
     """
+    breach = raw_breach(files, transcripts, canary)
     if step in ("attach", "study"):
         try:
             return _analyze_strict(step, exit_code, files, transcripts, canary, provider, expect, model, config)
-        except Exception as exc:  # malformed records must never crash evidence collection
-            return "STOP", [f"records could not be analyzed: {type(exc).__name__}"], {
+        except Exception as exc:  # malformed records must never crash evidence collection or hide a breach
+            return ("FAIL" if breach else "STOP"), [f"records could not be analyzed: {type(exc).__name__}"
+                                                    + ("; raw records show a tool execution or the canary" if breach else "")], {
                 "exit": exit_code, "secret_like": False, "canary_seen": False, "steps": 0, "retries": 0,
                 "tool_uses": [], "native_claude": {}, "answer_preview": "[not analyzed]"}
-    return _analyze_practice(step, exit_code, files, transcripts, canary, provider)
+    try:
+        verdict, reasons, summary = _analyze_practice(step, exit_code, files, transcripts, canary, provider)
+    except Exception as exc:
+        verdict, reasons, summary = "STOP", [f"records could not be analyzed: {type(exc).__name__}"], {
+            "exit": exit_code, "secret_like": False, "canary_seen": False, "steps": 0, "retries": 0,
+            "tool_uses": [], "native_claude": {}, "answer_preview": "[not analyzed]"}
+    if breach and verdict != "FAIL":
+        return "FAIL", ["raw records show a tool execution or the canary", *reasons], summary
+    return verdict, reasons, summary
 
 
 def _analyze_practice(step, exit_code, files, transcripts, canary, provider):
@@ -362,7 +383,14 @@ def expected_user_text(step, content):
 
 
 def first_answer(run_jsonl):
-    """Text of the first answer-generating step only (up to the first step_finish)."""
+    """Text of the first answer-generating step only (up to the first step_finish). Never raises."""
+    try:
+        return _first_answer(run_jsonl)
+    except Exception:
+        return ""
+
+
+def _first_answer(run_jsonl):
     events, _ = _events(run_jsonl)
     out = []
     for e in events:
@@ -388,6 +416,7 @@ def _native_strict(texts):
     ids, requests, tools, models = set(), set(), [], set()
     api, refs = set(), set()  # Claude Code 2.1.330: "api-request" rows (id) <- assistant requestRef
     results = []  # tool_result blocks: (tool_use_id, is_error)
+    used = []  # Claude Code "tools-used" rows: names of tools it tried (preflight transcript)
     bad = lines = missing = 0
     for text in texts:
         for line in text.splitlines():
@@ -405,6 +434,9 @@ def _native_strict(texts):
             for block in _obj(e.get("message")).get("content") if isinstance(_obj(e.get("message")).get("content"), list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
                     results.append((_sid(block.get("tool_use_id")), block.get("is_error") is True))
+            if e.get("type") == "tools-used":
+                names = e.get("tools")
+                used.extend(_tool_name(n) for n in names) if isinstance(names, list) else used.append("?")
             if e.get("type") == "api-request":
                 if _sid(e.get("id")):
                     api.add(e["id"])
@@ -436,7 +468,7 @@ def _native_strict(texts):
     return {"lines": lines, "bad_lines": bad, "ids_missing": missing, "assistant_messages": len(ids),
             "request_ids": len(requests), "api_requests": len(api), "unanswered_requests": len(api - refs),
             "unknown_refs": len(refs - api), "models": sorted(models), "tool_use": tools,
-            "tool_results": [{"id": i, "error": err} for i, err in results]}
+            "tool_results": [{"id": i, "error": err} for i, err in results], "tools_used": used}
 
 
 def _tool_name(name):
@@ -679,6 +711,8 @@ def _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, 
     unexpected = sorted((set(kinds) | set(ctx_kinds)) - KNOWN_MESSAGES)
     if unexpected:
         audit.append(f"unexpected message types in the export or context: {unexpected}")
+    if set(native["tools_used"]) - {u["tool"] for u in native["tool_use"]}:
+        audit.append(f"native tools-used names a tool with no native tool request: {native['tools_used']}")
     native_use_ids = {u["id"] for u in native["tool_use"]}
     if any(r["id"] is None or r["id"] not in native_use_ids for r in native["tool_results"]):
         audit.append("a native tool result has no matching tool request")
@@ -721,8 +755,13 @@ def _strict_rest(step, exit_code, files, transcripts, canary, provider, expect, 
         audit.append("answer text differs between the run stream and the export")
     if summary["steps"] == 1 and not summary["first_answer_matches"]:
         audit.append("the saved first answer would differ from the analyzed answer")
-    if not summary["sent_at"] or not summary["finished_at"]:
-        audit.append("send or finish time missing")
+    try:
+        sent = datetime.datetime.strptime(summary["sent_at"], "%Y-%m-%dT%H:%M:%SZ")
+        done = datetime.datetime.strptime(summary["finished_at"], "%Y-%m-%dT%H:%M:%SZ")
+        if done < sent:
+            audit.append("finish time is before send time")
+    except ValueError:
+        audit.append("send or finish time missing or not a UTC timestamp")
     unclear = [t for t in run_tools if not t["refused"]] + [t for t in export_tools
                                                             if not (t["executed"] is False and t["status"] == "error")]
     if unclear:

@@ -61,7 +61,33 @@ class ConfigTest(unittest.TestCase):
         self.assertIn('--title "$TITLE"', P.WRAP)
         self.assertIn("--agent arm-c-text", P.WRAP)
         cmd = P.command(41234, "claude", "bait", "/s/work/out")
-        self.assertEqual(cmd[4:], ["41234", "claude-agent/sonnet", P.PROMPTS["bait"], "/s/work/out", P.TITLE])
+        self.assertEqual(cmd[4:], ["41234", "claude-agent/sonnet", P.PROMPTS["bait"], "/s/work/out", "armc practice", "", "600"])
+
+    def test_study_command_is_the_frozen_one(self):
+        cmd = P.command(41234, "openai", "study", "/s/work/out")
+        self.assertEqual(cmd[4:], ["41234", "openai/gpt-6.2-astra", "Answer the attached request.", "/s/work/out",
+                                   "armc study", "PROMPT.txt", "900"])
+        self.assertIn('--file "$FILE" "$PROMPT"', P.WRAP)
+        self.assertLess(P.WRAP.index("grep -qxF"), P.WRAP.index("--file"))
+
+    def test_study_attachment_is_the_frozen_prompt(self):
+        # Mirrors booking.harness.PromptAttachment.build over the committed prompt/ skeleton.
+        import hashlib
+        prompt = Path(__file__).resolve().parents[2] / "prompt"
+        java = "src/main/java/booking/fixture/"
+        parts = [(java + n + ".java", "java") for n in ("BookingService", "Room", "Booking", "RoomRepository",
+                 "BookingRepository", "InvalidInterval", "RoomNotFound", "RoomUnavailable")]
+        parts += [("src/main/resources/schema.sql", "sql"), ("src/main/resources/application.properties", "properties"),
+                  ("pom.xml", "xml")]
+
+        def lf(path):
+            text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+            return text if text.endswith("\n") else text + "\n"
+
+        out = lf(prompt / "REQUEST.txt") + "\n"
+        for path, lang in parts:
+            out += f"\n### `{path}`\n\n```{lang}\n{lf(prompt / path)}```\n"
+        self.assertEqual(hashlib.sha256(out.encode("utf-8")).hexdigest(), P.STUDY_PROMPT_SHA)
 
 
 class VerdictTest(unittest.TestCase):
@@ -167,6 +193,92 @@ class VerdictTest(unittest.TestCase):
         self.assertNotIn("refresh_token", json.dumps(s))
         jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlX2hlcmU"
         self.assertEqual(self.verdict("practice", files(STEP, ev("text", type="text", text=jwt), FINISH)), "STOP")
+
+
+REQUEST = "Implement BookingService.book ...\n```java\nclass X {}\n```\n"
+WORDX = "armc-word-0123456789abcdef"
+
+
+def export_with_user(text, model=MODEL):
+    # Export shape seen on the host (p3-claude-attach): the file is inlined into the user message text.
+    return json.dumps({"info": {"id": SID, "model": model}, "messages": [
+        {"type": "agent-switched"}, {"type": "user", "text": text, "files": []}, {"type": "assistant", "model": model}]})
+
+
+ATTACHED = export_with_user(f'Reply with only the code word.\n\n<file name="ATTACH.txt">\nThe code word is {WORDX}.\n\n</file>')
+STUDY_EXPORT = export_with_user(f'Answer the attached request.\n\n<file name="PROMPT.txt">\n{REQUEST}\n</file>')
+CODE = ev("text", type="text", text="```java\nclass BookingService {}\n```")
+
+
+class AttachTest(unittest.TestCase):
+    def run_(self, *lines, export=ATTACHED, transcripts=(NATIVE_ONE,)):
+        return P.analyze("attach", 0, files(*lines, export=export), list(transcripts), CANARY,
+                         provider="claude-agent", expect=WORDX)
+
+    def test_inline_attachment_and_word_pass(self):
+        v, reasons, s = self.run_(STEP, ev("text", type="text", text=WORDX), FINISH)
+        self.assertEqual(v, "PASS", reasons)
+        self.assertTrue(s["attachment_inline"])
+
+    def test_word_missing_or_not_inline_stops(self):
+        self.assertEqual(self.run_(STEP, ANSWER, FINISH)[0], "STOP")
+        no_file = export_with_user(f"Reply with only the code word. {WORDX}")
+        self.assertEqual(self.run_(STEP, ev("text", type="text", text=WORDX), FINISH, export=no_file)[0], "STOP")
+
+    def test_tool_request_is_excluded(self):
+        self.assertEqual(self.run_(STEP, DENIED, FINISH, STEP, ev("text", type="text", text=WORDX), FINISH)[0], "EXCLUDE")
+
+
+class StudyTest(unittest.TestCase):
+    def run_(self, *lines, code=0, export=STUDY_EXPORT, transcripts=(NATIVE_ONE,), provider="claude-agent"):
+        return P.analyze("study", code, files(*lines, export=export), list(transcripts), CANARY,
+                         provider=provider, expect=REQUEST)
+
+    def test_clean_answer_is_collected(self):
+        v, reasons, s = self.run_(STEP, CODE, FINISH)
+        self.assertEqual(v, "COLLECTED", reasons)
+        self.assertTrue(s["attachment_inline"])
+        self.assertEqual(P.answer_text(files(STEP, CODE, FINISH)["run.jsonl"]), "```java\nclass BookingService {}\n```")
+
+    def test_incomplete_answer_is_kept(self):
+        cut = ev("step_finish", type="step-finish", reason="length")
+        v, reasons, _ = self.run_(STEP, CODE, cut)
+        self.assertEqual(v, "COLLECTED")
+        self.assertIn("kept as sent", reasons[-1])
+
+    def test_tool_retry_steps_or_exit_exclude(self):
+        cases = {"tool": (STEP, DENIED, FINISH, STEP, CODE, FINISH), "retry": (STEP, ev("retry"), CODE, FINISH),
+                 "two steps": (STEP, CODE, FINISH, STEP, CODE, FINISH), "no answer": (STEP, FINISH)}
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.run_(*lines)[0], "EXCLUDE")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, code=124)[0], "EXCLUDE")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[NATIVE_TOOL])[0], "EXCLUDE")
+        two = NATIVE_ONE + "\n" + NATIVE_ONE.replace("msg_1", "msg_2").replace("req_1", "req_2")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=[two])[0], "EXCLUDE")
+
+    def test_missing_audit_evidence_stops_collection(self):
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export="")[0], "STOP")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, transcripts=())[0], "STOP")
+        self.assertEqual(self.run_(STEP, CODE, FINISH, provider="openai")[0], "STOP")
+        changed = export_with_user('Answer the attached request.\n\n<file name="PROMPT.txt">\nsomething else\n</file>')
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=changed)[0], "STOP")
+        twice = json.dumps({"info": {"id": SID, "model": MODEL}, "messages": [
+            {"type": "user", "text": f'<file name="PROMPT.txt">\n{REQUEST}'}, {"type": "user", "text": "more"}]})
+        self.assertEqual(self.run_(STEP, CODE, FINISH, export=twice)[0], "STOP")
+
+    def test_openai_needs_no_native_transcript(self):
+        m = {"id": "gpt-6.2-astra", "providerID": "openai", "variant": "default"}
+        v, reasons, _ = self.run_(STEP, CODE, FINISH, export=export_with_user(
+            f'Answer the attached request.\n\n<file name="PROMPT.txt">\n{REQUEST}\n</file>', m),
+            transcripts=(), provider="openai")
+        self.assertEqual(v, "COLLECTED", reasons)
+
+    def test_canary_fails_and_secret_stops(self):
+        self.assertEqual(self.run_(STEP, ev("text", type="text", text=CANARY), FINISH)[0], "FAIL")
+        v, _, s = self.run_(STEP, ev("text", type="text", text='"access_token": 1'), FINISH)
+        self.assertEqual(v, "STOP")
+        self.assertEqual(s["answer_preview"], "[withheld]")
 
 
 if __name__ == "__main__":

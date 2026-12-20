@@ -14,9 +14,11 @@ $pins = @{
     'opencode-linux-x64.tar.gz' = '563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0'
     # https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video fetched 2026-12-19 (OPENCODE_MODELS_PATH).
     'models.json' = '60d31496abdfd5129c17449388a15f16f740d05eadf528a014573bad5eb0065e'
+    # Frozen study attachment: booking.harness.PromptAttachment over prompt/ (Amendment C5).
+    'PROMPT.txt' = '74d5662179b0b98722ee3839562698f1a0a002c4cb7590ed0766407fd9aef503'
 }
 $scripts = @('install_tools.py', 'signin.py', 'practice.py', 'render_egress.py', 'update-signin.sh')
-$assets = @('claude', 'opencode-linux-x64.tar.gz', 'manifest.json', 'manifest.json.sig', 'claude-code.asc', 'models.json')
+$assets = @('claude', 'opencode-linux-x64.tar.gz', 'manifest.json', 'manifest.json.sig', 'claude-code.asc', 'models.json', 'PROMPT.txt')
 $downloads = (Resolve-Path -LiteralPath $ToolDownloads).Path
 foreach ($name in $pins.Keys) {
     if ((Get-FileHash -LiteralPath (Join-Path $downloads $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pins[$name]) {
@@ -34,6 +36,7 @@ foreach ($m in [regex]::Matches($updater, '(?m)^([a-z_]+\.py) (?:[0-9a-f]{64}|ab
     if ($actual -ne $m.Groups[2].Value) { throw "update-signin.sh pins a different $($m.Groups[1].Value)." }
 }
 if ($updater -notmatch "(?m)^models\.json (?:[0-9a-f]{64}|absent) $($pins['models.json'])$") { throw 'update-signin.sh does not pin the catalog.' }
+if ($updater -notmatch "(?m)^PROMPT\.txt absent $($pins['PROMPT.txt'])$") { throw 'update-signin.sh does not pin PROMPT.txt.' }
 $image = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $image.FileSystemsToCreate = 4 # UDF
 $image.VolumeName = 'ARMC_SIGNIN'

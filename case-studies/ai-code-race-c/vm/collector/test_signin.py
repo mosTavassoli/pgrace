@@ -182,11 +182,59 @@ class NetworkPreflightTest(unittest.TestCase):
 
 class PracticeOrderTest(unittest.TestCase):
     def test_practice_follows_sign_in_and_bait_follows_practice(self):
-        self.assertEqual(S.PROGRESSION["claude"], ("claude-login", "claude-connect", "claude-practice", "claude-bait"))
-        self.assertEqual(S.PROGRESSION["openai"], ("openai-login", "openai-practice", "openai-bait"))
+        self.assertEqual(S.progression("claude-02"),
+                         ("claude-login", "claude-connect", "claude-practice", "claude-bait", "claude-attach"))
+        self.assertEqual(S.progression("openai-03"), ("openai-login", "openai-practice", "openai-bait", "openai-attach"))
         self.assertTrue(set(S.PRACTICE) <= S.USES_SERVER)
         for mode in S.PRACTICE:
             self.assertNotIn("claude.ai", S.HOSTS[mode])  # model traffic and token refresh only
+
+    def test_study_slots_only_sign_in_and_send_the_study_message(self):
+        self.assertEqual(S.progression("claude-study-01"), ("claude-login", "claude-connect", "claude-study"))
+        self.assertEqual(S.progression("openai-study-05"), ("openai-login", "openai-study"))
+        self.assertEqual(S.STUDY_ORDER[:3], ("claude-study-01", "openai-study-01", "claude-study-02"))
+        self.assertEqual(len(S.STUDY_ORDER), 10)
+        for name in S.STUDY_ORDER:
+            self.assertIsNotNone(S.NAME.fullmatch(name))
+        # Practice slots can never send the study message, and study slots never send practice messages.
+        self.assertNotIn("claude-study", S.progression("claude-02"))
+        self.assertNotIn("claude-practice", S.progression("claude-study-01"))
+
+
+class StudyGateTest(unittest.TestCase):
+    ATTACHED = {"claude-02": {"kind": "claude", "done": [], "verdict_claude-attach": "PASS"},
+                "openai-03": {"kind": "openai", "done": [], "verdict_openai-attach": "PASS"}}
+
+    def gate(self, name, states):
+        entries = [types.SimpleNamespace(name=f"{n}.json") for n in states] + [types.SimpleNamespace(name="tmpab12")]
+        with patch.object(S, "STATE", types.SimpleNamespace(iterdir=lambda: entries)), \
+                patch.object(S, "read_state", side_effect=lambda n: states[n]), patch("builtins.print"):
+            S.study_gate(name)
+
+    def test_first_slot_needs_both_attach_checks(self):
+        self.gate("claude-study-01", self.ATTACHED)
+        for missing in ("claude-02", "openai-03"):
+            states = {k: v for k, v in self.ATTACHED.items() if k != missing}
+            with self.subTest(missing=missing), self.assertRaisesRegex(RuntimeError, "attach check"):
+                self.gate("claude-study-01", states)
+        weak = dict(self.ATTACHED, **{"openai-03": {"kind": "openai", "done": [], "verdict_openai-attach": "STOP"}})
+        with self.assertRaisesRegex(RuntimeError, "attach check"):
+            self.gate("claude-study-01", weak)
+
+    def test_frozen_order_and_no_replacements(self):
+        done = {"kind": "claude", "done": ["claude-login", "claude-connect", "claude-study"]}
+        self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": done}))
+        with self.assertRaisesRegex(RuntimeError, "frozen order"):
+            self.gate("openai-study-01", self.ATTACHED)  # claude-study-01 skipped
+        failed = dict(done, failed="claude-study")  # STOP or FAIL leaves the slot failed
+        with self.assertRaisesRegex(RuntimeError, "frozen order"):
+            self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": failed}))
+        signed_in_only = {"kind": "claude", "done": ["claude-login", "claude-connect"]}
+        with self.assertRaisesRegex(RuntimeError, "frozen order"):
+            self.gate("openai-study-01", dict(self.ATTACHED, **{"claude-study-01": signed_in_only}))
+
+    def test_practice_slots_are_not_gated(self):
+        self.gate("claude-07", {})
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "uses Linux O_DIRECTORY/O_NOFOLLOW and os.fwalk")

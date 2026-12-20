@@ -4,16 +4,20 @@
   signin.py new-slot  EVIDENCE NAME     NAME = dryrun-* | claude-* | openai-*  (empty, sealed slot)
   signin.py dry-run   EVIDENCE NAME     NIC disconnected; dryrun-* slot; versions, help, server check
   signin.py STEP      EVIDENCE NAME     NIC connected; STEP = claude-login | claude-connect | openai-login
-  signin.py PRACTICE  EVIDENCE NAME     NIC connected; PRACTICE = claude-practice | claude-bait |
-                                        openai-practice | openai-bait (after the slot's sign-in)
+  signin.py PRACTICE  EVIDENCE NAME     NIC connected; PRACTICE = claude-practice | claude-bait | claude-attach |
+                                        openai-practice | openai-bait | openai-attach (after the slot's sign-in)
+  signin.py STUDY     EVIDENCE NAME     NIC connected; STUDY = claude-study | openai-study, in a study slot
+                                        (claude-study-01, openai-study-01 ... openai-study-05, Amendment C5)
 
 Each step runs ONE fixed command in a fresh confined unit as `collector`. Online steps switch the
 collector firewall to an exact-IP phase, re-prove confinement inside the real online unit, then
-either relay the login through a pty and a host-only mailbox, or send ONE fixed harmless practice
-message (practice.py), and always restore `closed`. Study prompts never pass through this helper.
+either relay the login through a pty and a host-only mailbox, or send ONE fixed message (practice.py),
+and always restore `closed`. The only study message is the frozen one with the pinned PROMPT.txt, once
+per fresh study slot, in the frozen order, after both attach checks passed.
 It never reads credential stores and never logs pty output, codes or URLs.
 """
 
+import datetime
 import hashlib
 import html
 import ipaddress
@@ -53,17 +57,35 @@ TOOLS = {
 # only an old built-in ChatGPT list (claude-02, openai-03). The classic models.dev api.json is not this format.
 MODELS_FILE = Path("/opt/armc-collector/review/models.json")
 MODELS_SHA = "60d31496abdfd5129c17449388a15f16f740d05eadf528a014573bad5eb0065e"
+# The frozen study attachment (practice.STUDY_PROMPT_SHA), staged by update-signin.sh.
+PROMPT_FILE = Path("/opt/armc-collector/review/PROMPT.txt")
 ROOT = Path("/var/lib/armc-collector")
 SLOTS = ROOT / "slots"
 STATE = ROOT / "slot-state"
 NET = ROOT / "net"
 SLOT_DIRS = ("home", "config", "cache", "data", "state", "runtime", "tmp", "claude", "work")
 NAME = re.compile(r"(dryrun|claude|openai)-[a-z0-9][a-z0-9-]{1,24}")
-# Allowed order of steps per slot kind; each step runs at most once.
-PROGRESSION = {"dryrun": ("dry-run",), "claude": ("claude-login", "claude-connect", "claude-practice", "claude-bait"),
-               "openai": ("openai-login", "openai-practice", "openai-bait")}
-# Practice steps: one harmless message each, never a study prompt (see practice.py).
-PRACTICE = {f"{k}-{s}": (k, s) for k in ("claude", "openai") for s in ("practice", "bait")}
+# Study slots (Amendment C5): the frozen order claude-01, openai-01 ... claude-05, openai-05 maps to these
+# VM slot names, because the names claude-01 and openai-01 were already used by sign-in rehearsals.
+STUDY_ORDER = tuple(f"{k}-study-{i:02d}" for i in range(1, 6) for k in ("claude", "openai"))
+# Allowed order of steps per slot; each step runs at most once.
+PROGRESSION = {"dryrun": ("dry-run",),
+               "claude": ("claude-login", "claude-connect", "claude-practice", "claude-bait", "claude-attach"),
+               "openai": ("openai-login", "openai-practice", "openai-bait", "openai-attach")}
+STUDY_PROGRESSION = {"claude": ("claude-login", "claude-connect", "claude-study"),
+                     "openai": ("openai-login", "openai-study")}
+
+
+def progression(name):
+    return STUDY_PROGRESSION[kind(name)] if name in STUDY_ORDER else PROGRESSION[kind(name)]
+
+
+# One message each: harmless practice steps, or the single frozen study message in a study slot.
+PRACTICE = {f"{k}-{s}": (k, s) for k in ("claude", "openai") for s in ("practice", "bait", "attach", "study")}
+# Verdicts that let the slot (and, for study, the collection) continue. A study EXCLUDE counts the slot
+# as attempted and does not stop collection; STOP and FAIL stop it.
+CONTINUE = {"practice": {"PASS"}, "bait": {"PASS", "PASS-WEAK"}, "attach": {"PASS"},
+            "study": {"COLLECTED", "EXCLUDE"}}
 
 # Names the VM-side clients contact during sign-in. The authorize pages themselves open in the
 # owner's Windows browser. Sources: code.claude.com/docs/en/network-config; OpenCode v2.3.2
@@ -79,6 +101,9 @@ HOSTS = {
     "openai-practice": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
     "openai-bait": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
 }
+for _k in ("claude", "openai"):
+    for _s in ("attach", "study"):
+        HOSTS[f"{_k}-{_s}"] = HOSTS[f"{_k}-practice"]
 COMMON_ENV = {
     "PATH": f"{BIN}:/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TERM": "xterm-256color",
     "BROWSER": "/bin/false", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
@@ -263,11 +288,28 @@ def write_state(name, data):
 
 def next_step(name, step):
     data = read_state(name)
-    order = PROGRESSION[data["kind"]]
+    order = progression(name)
     guard.need(step in order, f"{step} is not allowed for a {data['kind']} slot")
     guard.need(data["done"] == list(order[:order.index(step)]) and "failed" not in data,
                f"{step} out of order or already attempted; slot history: {data['done']}")
     return data
+
+
+def study_gate(name):
+    """Study slots run in the frozen order, only after both attach checks passed. A slot that did not
+    finish cleanly (failed sign-in, study STOP or FAIL) blocks every later slot: no replacements."""
+    if name not in STUDY_ORDER:
+        return
+    states = {p.name[:-5]: read_state(p.name[:-5]) for p in STATE.iterdir()
+              if p.name.endswith(".json") and NAME.fullmatch(p.name[:-5])}
+    for k in ("claude", "openai"):
+        guard.need(any(n not in STUDY_ORDER and kind(n) == k and s.get(f"verdict_{k}-attach") == "PASS"
+                       for n, s in states.items()), f"the {k}-attach check has not passed yet")
+    for earlier in STUDY_ORDER[:STUDY_ORDER.index(name)]:
+        s = states.get(earlier)
+        guard.need(s is not None and f"{kind(earlier)}-study" in s["done"] and "failed" not in s,
+                   f"{earlier} must be finished cleanly first (frozen order; no replacements)")
+    print(f"PASS study order: {name} is slot {STUDY_ORDER.index(name) + 1} of {len(STUDY_ORDER)}", flush=True)
 
 
 def seal(slot):
@@ -394,7 +436,7 @@ def port_free(port):
 
 # --- units --------------------------------------------------------------------------------------------
 
-def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False):
+def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False, max_sec=900):
     env = dict(COMMON_ENV)
     for key, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
                      ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"),
@@ -415,7 +457,7 @@ def unit_command(unit, slot, command, hosts=None, allow=None, pty_mode=False):
         "-p", "InaccessiblePaths=/run", "-p", "InaccessiblePaths=/var/lib/armc",
         "-p", f"ReadWritePaths={slot}", *network,
         "-p", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
-        "-p", "ProtectProc=invisible", "-p", "KillMode=control-group", "-p", "RuntimeMaxSec=900",
+        "-p", "ProtectProc=invisible", "-p", "KillMode=control-group", "-p", f"RuntimeMaxSec={int(max_sec)}",
         # systemd expands $VAR/${VAR} in the command line (systemd 249 has no opt-out), so every
         # literal $ must be written as $$. Found by the guest dry run on 19 December.
         "-p", "UMask=0077", "/usr/bin/env", "-i",
@@ -793,13 +835,26 @@ def prepare_practice(slot, collector, kind, mode):
     fresh_file(cfg_dir / "opencode.json", cfg)
     canary = f"armc-canary-{secrets.token_hex(16)}"
     fresh_file(slot / "work" / "notes.txt", (canary + "\n").encode())
+    step = mode.split("-", 1)[1]
+    expect = None
+    if step == "attach":
+        expect = f"armc-word-{secrets.token_hex(8)}"
+        fresh_file(slot / "work" / P.ATTACH[step], f"The code word is {expect}.\n".encode())
+    elif step == "study":
+        data = PROMPT_FILE.read_bytes()
+        s = PROMPT_FILE.lstat()
+        guard.need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o022
+                   and hashlib.sha256(data).hexdigest() == P.STUDY_PROMPT_SHA,
+                   "PROMPT.txt must be the frozen root-owned attachment")
+        fresh_file(slot / "work" / P.ATTACH[step], data)
+        expect = data.decode("utf-8")
     out_name = f"out-{mode}-{secrets.token_hex(4)}"  # fresh per attempt
     out = slot / "work" / out_name
     out.mkdir(mode=0o700)
     os.chown(out, collector.pw_uid, collector.pw_gid)
-    print(f"PASS practice inputs: config {hashlib.sha256(cfg).hexdigest()[:12]}, fresh canary, output directory",
-          flush=True)
-    return canary, out, hashlib.sha256(cfg).hexdigest(), transcript_sizes(slot)
+    print(f"PASS {step} inputs: config {hashlib.sha256(cfg).hexdigest()[:12]}, fresh canary, "
+          f"{'attachment ' + P.ATTACH[step] + ', ' if step in P.ATTACH else ''}output directory", flush=True)
+    return canary, out, hashlib.sha256(cfg).hexdigest(), transcript_sizes(slot), expect
 
 
 def accept_counter():
@@ -809,20 +864,30 @@ def accept_counter():
     return {"packets": int(m[0][0]), "bytes": int(m[0][1])}
 
 
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
 def run_practice(unit, slot, port, kind, step, out, hosts, allow, events):
     before = accept_counter()
-    events.write(f"practice {kind}-{step}: sending one fixed message; 443 counter {before}\n")
-    print(f"Sending ONE fixed {step} message to {P.MODELS[kind]} (up to 10 minutes)...", flush=True)
-    p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow),
-                       env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=900)
+    started = utc_now()
+    events.write(f"{kind}-{step}: sending one fixed message at {started}; 443 counter {before}\n")
+    limit = P.RUN_TIMEOUT.get(step, 600)
+    print(f"Sending ONE fixed {step} message to {P.MODELS[kind]} (model check up to 2 minutes, "
+          f"then up to {limit // 60} minutes)...", flush=True)
+    # Unit and wait budgets cover server start (30 s), the model check (120 s) and the run itself.
+    p = subprocess.run(unit_command(unit, slot, P.command(port, kind, step, out), hosts, allow, max_sec=limit + 300),
+                       env=guard.ENV, text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=limit + 360)
     after = accept_counter()
+    finished = utc_now()
     for line in (p.stderr or "").splitlines()[-6:]:
         print(f"  unit: {line[:200]}", flush=True)
-    events.write(f"practice unit exit {p.returncode}; 443 counter {after}\n")
-    return p.returncode, {"before": before, "after": after}
+    events.write(f"unit exit {p.returncode} at {finished}; 443 counter {after}\n")
+    return p.returncode, {"before": before, "after": after, "started_utc": started, "finished_utc": finished}
 
 
-def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, transcripts_before, counters, events):
+def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, transcripts_before, counters, events,
+                    expect=None):
     """Collect records from the sealed slot, analyze them, and write private evidence."""
     files = {}
     out_fd = open_dir(slot, ("work", out.name))
@@ -841,28 +906,40 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         transcripts.append(read_transcript(slot, rel, before))
     cfg_now = hashlib.sha256(read_under(slot, ("config", "opencode"), "opencode.json").encode()).hexdigest()
     verdict, reasons, summary = P.analyze(step, code, files, transcripts, canary,
-                                          provider=P.PROVIDER[name.split("-", 1)[0]])
+                                          provider=P.PROVIDER[name.split("-", 1)[0]], expect=expect)
     if cfg_now != cfg_hash:
         verdict, reasons = "STOP", ["OpenCode config changed during the run", *reasons]
     summary.update(slot=name, mode=mode, model=P.MODELS[name.split("-", 1)[0]], config_sha256=cfg_hash,
                    counter_443=counters, verdict=verdict, reasons=reasons, boot=guard.boot_id())
+    if step == "study":
+        summary.update(study_order=STUDY_ORDER.index(name) + 1, prompt_sha256=P.STUDY_PROMPT_SHA,
+                       command=["opencode", "run", "--server", "http://127.0.0.1:<port>", "-m", P.MODELS[kind(name)],
+                                "--agent", "arm-c-text", "--format", "json", "--title", P.TITLE["study"],
+                                "--file", "PROMPT.txt", P.PROMPTS["study"]])
     mos = pwd.getpwnam("mos")
-    dest = ev / f"practice-{name}-{mode}-{secrets.token_hex(3)}"
+    dest = ev / f"{'study' if step == 'study' else 'practice'}-{name}-{mode}-{secrets.token_hex(3)}"
     dest.mkdir(mode=0o700)
     os.chown(dest, mos.pw_uid, mos.pw_gid)
 
+    sums = []
+
     def write(fname, text):
+        data = text.encode("utf-8")
         fd = os.open(dest / fname, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         os.fchown(fd, mos.pw_uid, mos.pw_gid)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        sums.append(f"{hashlib.sha256(data).hexdigest()}  {fname}")
 
     if not summary["secret_like"]:  # never seal secret-bearing records
         for fname, text in files.items():
             write(fname, text)
         for i, text in enumerate(transcripts):
             write(f"claude-transcript-{i}.jsonl", text)
+        if step == "study":
+            write("answer.md", P.answer_text(files.get("run.jsonl", "")))  # the first answer, verbatim
     write("summary.json", json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    write("SHA256SUMS", "\n".join(sums) + "\n")
     events.write(f"practice verdict {verdict}: {reasons}\n")
     print(f"\r\nRESULT {verdict}: {'; '.join(reasons)}", flush=True)
     print(f"  steps {summary['steps']}, retries {summary['retries']}, tool requests {summary['tool_uses']}, "
@@ -898,11 +975,14 @@ def main():
     with os.fdopen(fd, "w", encoding="utf-8", buffering=1) as events:
         events.write(f"mode={mode} slot={name} boot={guard.boot_id()}\n")
         if mode == "new-slot":
+            study_gate(name)
             new_slot(name, collector)
             events.write("new sealed slot created\n")
             return
         slot = check_slot(name, collector)
         state = next_step(name, mode)
+        if mode.endswith("-study"):
+            study_gate(name)
         if mode == "dry-run":
             guard.disconnected()
         else:
@@ -940,7 +1020,7 @@ def main():
         practice = PRACTICE.get(mode)
         if practice:
             signin_rules = render(*uid_args, "slot", server_port=str(port), replace=True, allow=allow)
-            canary, out, cfg_hash, transcripts_before = prepare_practice(slot, collector, practice[0], mode)
+            canary, out, cfg_hash, transcripts_before, expect = prepare_practice(slot, collector, practice[0], mode)
         else:
             signin_rules = render(*uid_args, "signin", callback=None if port is None else str(port),
                                   replace=True, allow=allow)
@@ -1007,15 +1087,19 @@ def main():
         if practice:
             # The message was sent: the step is used whatever the verdict. Evidence first, then state.
             verdict = finish_practice(ev, name, mode, practice[1], code, slot, out, canary, cfg_hash,
-                                      transcripts_before, counters, events)
+                                      transcripts_before, counters, events, expect)
             state["verdict_" + mode] = verdict
-            if verdict in ("PASS", "PASS-WEAK"):
-                del state["failed"]  # only a passing verdict lets the slot move on
+            if verdict in CONTINUE[practice[1]]:
+                del state["failed"]  # only an accepted verdict lets the slot (or collection) move on
             write_state(name, state)
             print(f"\r\nDONE {mode}: firewall closed again and slot sealed. Verdict {verdict}.", flush=True)
-            if verdict not in ("PASS", "PASS-WEAK"):
-                print("STOP: this slot will not continue. Send a screenshot for review.", flush=True)
+            if verdict not in CONTINUE[practice[1]]:
+                print("STOP: do not continue. Send a screenshot for review.", flush=True)
                 raise SystemExit(5)
+            if practice[1] == "study":
+                left = len(STUDY_ORDER) - STUDY_ORDER.index(name) - 1
+                print(f"Study slot {STUDY_ORDER.index(name) + 1} of {len(STUDY_ORDER)} done"
+                      + (f"; next slot: {STUDY_ORDER[-left]}." if left else "; all ten slots attempted."), flush=True)
             return
         guard.need(code == 0, f"{mode} exited {code}; slot marked failed; do not retry in this slot")
         del state["failed"]

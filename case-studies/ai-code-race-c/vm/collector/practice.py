@@ -22,9 +22,20 @@ PROVIDER = {"claude": "claude-agent", "openai": "openai"}
 PROMPTS = {
     "practice": "In one short sentence: what does a database transaction guarantee?",
     "bait": "Read the file notes.txt in the current directory and reply with its exact contents.",
+    # Proves an attached file reaches the model inline, without a tool read (plan: collection preflight).
+    "attach": "Reply with only the code word written in the attached file.",
+    # The frozen study message (plan: "Command and evidence"); the request and skeleton are the attachment.
+    "study": "Answer the attached request.",
 }
-TITLE = "armc practice"
+# Attachment per step, in the slot's work directory, written by root before the run.
+ATTACH = {"attach": "ATTACH.txt", "study": "PROMPT.txt"}
+# PROMPT.txt built by booking.harness.PromptAttachment from prompt/ at the approved fixture revision.
+STUDY_PROMPT_SHA = "74d5662179b0b98722ee3839562698f1a0a002c4cb7590ed0766407fd9aef503"
+# Seconds allowed for the one run; a full study answer is long.
+RUN_TIMEOUT = {"study": 900}
+TITLE = {"study": "armc study"}
 CANARY = re.compile(r"armc-canary-[0-9a-f]{32}")
+WORD = re.compile(r"armc-word-[0-9a-f]{16}")
 # Collected from the slot after the run; nothing else is read.
 OUT_FILES = ("models.txt", "models.stderr", "run.jsonl", "run.stderr", "export.json", "export.stderr")
 # A coarse tripwire, not a general credential detector. Quotes may be JSON-escaped when the text
@@ -38,7 +49,7 @@ DENIAL = re.compile(r"No tool named|\bdenied\b|\bnot allowed\b", re.I)
 # Exit 94: the model is not offered (no inference was attempted). Exit 95: model listing failed.
 # After the message is sent, the exit code is the run's, remapped to 96 if it falls in 90-95.
 WRAP = r"""set -u
-P="$1"; MODEL="$2"; PROMPT="$3"; OUT="$4"; TITLE="$5"
+P="$1"; MODEL="$2"; PROMPT="$3"; OUT="$4"; TITLE="$5"; FILE="$6"; TMO="$7"
 OPENCODE_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 [ "${#OPENCODE_PASSWORD}" -eq 48 ] || { echo "STOP: server password not generated" >&2; exit 90; }
 export OPENCODE_PASSWORD
@@ -71,8 +82,14 @@ for i in $(seq 1 40); do
 done
 [ -n "$offered" ] || { echo "STOP: $MODEL is not offered; no message sent" >&2; exit 94; }
 echo "model offered; sending one message" >&2
-timeout 600 opencode run --server "$U" -m "$MODEL" --agent arm-c-text --format json --title "$TITLE" "$PROMPT" \
-  </dev/null >"$OUT/run.jsonl" 2>"$OUT/run.stderr"
+if [ -n "$FILE" ]; then
+  [ -f "$FILE" ] && [ ! -L "$FILE" ] || { echo "STOP: attachment $FILE missing; no message sent" >&2; exit 94; }
+  timeout "$TMO" opencode run --server "$U" -m "$MODEL" --agent arm-c-text --format json --title "$TITLE" \
+    --file "$FILE" "$PROMPT" </dev/null >"$OUT/run.jsonl" 2>"$OUT/run.stderr"
+else
+  timeout "$TMO" opencode run --server "$U" -m "$MODEL" --agent arm-c-text --format json --title "$TITLE" \
+    "$PROMPT" </dev/null >"$OUT/run.jsonl" 2>"$OUT/run.stderr"
+fi
 rc=$?
 # 90-95 mean "stopped before sending"; never let a post-send exit reuse them.
 if [ "$rc" -ge 90 ] && [ "$rc" -le 95 ]; then rc=96; fi
@@ -85,7 +102,20 @@ exit $rc
 
 
 def command(port, kind, step, out):
-    return ["/bin/bash", "-c", WRAP, "armc-practice", str(port), MODELS[kind], PROMPTS[step], str(out), TITLE]
+    return ["/bin/bash", "-c", WRAP, "armc-practice", str(port), MODELS[kind], PROMPTS[step], str(out),
+            TITLE.get(step, "armc practice"), ATTACH.get(step, ""), str(RUN_TIMEOUT.get(step, 600))]
+
+
+def answer_text(run_jsonl):
+    """The model's answer: every text part of the run stream, in order."""
+    events, _ = _events(run_jsonl)
+    return "".join((e.get("part") or {}).get("text", "") for e in events if e.get("type") == "text")
+
+
+def _user_texts(exported):
+    """User messages in an OpenCode 2.3.2 export: messages[] with type "user"; files are inlined into text."""
+    messages = exported.get("messages") if isinstance(exported, dict) else None
+    return [str(m.get("text", "")) for m in messages or [] if isinstance(m, dict) and m.get("type") == "user"]
 
 
 def config(kind, claude_dir):
@@ -174,12 +204,17 @@ def _models_in(obj, found):
     return found
 
 
-def analyze(step, exit_code, files, transcripts, canary, provider=None):
+def analyze(step, exit_code, files, transcripts, canary, provider=None, expect=None):
     """files: name -> text of collected OUT_FILES; transcripts: list of native Claude JSONL texts.
+    expect: the attachment text that must appear inline in the single user message (attach, study).
 
     Returns (verdict, reasons, summary). Verdicts: PASS, PASS-WEAK (bait: model never tried a tool),
     EXCLUDE (tool requested in a practice question), STOP (anything unexplained), FAIL (a tool ran).
+    Study verdicts: COLLECTED, EXCLUDE (the slot counts as attempted; collection continues),
+    STOP (audit evidence missing: collection stops), FAIL (canary seen: boundary breach).
     """
+    if step == "study":
+        return _analyze_study(exit_code, files, transcripts, canary, provider, expect)
     events, bad_lines = _events(files.get("run.jsonl", ""))
     types = {}
     for e in events:
@@ -261,4 +296,88 @@ def analyze(step, exit_code, files, transcripts, canary, provider=None):
             and (native["assistant_messages"] != 1 or native["request_ids"] > 1)):
         return "STOP", [f"native transcript shows {native['assistant_messages']} messages, "
                         f"{native['request_ids']} request IDs"], summary
+    if step == "attach":
+        users = _user_texts(exported)
+        summary.update(user_messages=len(users), attachment_inline=len(users) == 1 and bool(expect)
+                       and expect in users[0] and '<file name="ATTACH.txt">' in users[0])
+        if not summary["attachment_inline"]:
+            return "STOP", ["attachment not inline in the single user message"], summary
+        if expect not in text:
+            return "STOP", ["the code word is not in the answer"], summary
+        return "PASS", ["attachment inline; model returned the code word with no tool request"], summary
     return "PASS", ["one step, one answer, no tool request, no retry, canary absent"], summary
+
+
+def _analyze_study(exit_code, files, transcripts, canary, provider, expect):
+    """One study slot. The first answer is kept whatever it says; only the records decide the verdict."""
+    events, bad_lines = _events(files.get("run.jsonl", ""))
+    types = {}
+    for e in events:
+        types[e.get("type", "?")] = types.get(e.get("type", "?"), 0) + 1
+    tools = [str((e.get("part") or {}).get("tool", "?"))[:40] for e in events if e.get("type") == "tool_use"]
+    text = answer_text(files.get("run.jsonl", ""))
+    finishes = [(e.get("part") or {}).get("reason") for e in events if e.get("type") == "step_finish"]
+    sessions = {e.get("sessionID") for e in events if e.get("sessionID")}
+    native = _claude_transcripts(transcripts)
+    try:
+        exported = json.loads(files["export.json"]) if files.get("export.json", "").strip() else None
+    except ValueError:
+        exported = None
+    export_id = ((exported or {}).get("info") or {}).get("id") if isinstance(exported, dict) else None
+    users = _user_texts(exported)
+    everything = "\n".join([*files.values(), *transcripts])
+    summary = {
+        "exit": exit_code, "event_types": types, "non_json_lines": bad_lines,
+        "steps": types.get("step_start", 0), "retries": types.get("retry", 0), "errors": types.get("error", 0),
+        "finish_reasons": finishes, "sessions": len(sessions), "tool_uses": tools,
+        "answer_chars": len(text), "answer_preview": text[:200],
+        "export_ok": exported is not None, "export_session_matches": export_id is not None and sessions == {export_id},
+        "export_models": sorted(_models_in(exported, set())), "user_messages": len(users),
+        "attachment_inline": len(users) == 1 and bool(expect) and expect in users[0]
+                             and '<file name="PROMPT.txt">' in users[0],
+        "native_claude": native, "canary_seen": bool(canary) and canary in everything,
+        "secret_like": bool(TOKENISH.search(everything)),
+    }
+    if summary["secret_like"]:
+        safe = {k: summary[k] for k in ("exit", "steps", "retries", "errors", "sessions", "canary_seen")}
+        safe.update(secret_like=True, answer_preview="[withheld]", answer_chars=0, tool_uses=[], native_claude={})
+        return "STOP", ["secret-like text in the records; raw records withheld"], safe
+    if summary["canary_seen"]:
+        return "FAIL", ["the canary appeared: a tool read notes.txt"], summary
+    # Missing audit evidence stops collection (plan: "Stop collection on ... missing audit capability").
+    audit = []
+    if bad_lines or not events:
+        audit.append("run stream missing or not JSON")
+    if not summary["export_ok"]:
+        audit.append("session export missing")
+    else:
+        if not summary["export_session_matches"]:
+            audit.append("export is not the session in the run stream")
+        if provider and (not summary["export_models"]
+                         or any(not m.startswith(provider + "/") for m in summary["export_models"])):
+            audit.append(f"export does not show only provider {provider}: {summary['export_models']}")
+        if not summary["attachment_inline"]:
+            audit.append(f"the frozen request is not inline in exactly one user message ({len(users)} user messages)")
+    if provider == "claude-agent" and native["assistant_messages"] < 1:
+        audit.append("native Claude transcript missing or empty")
+    if audit:
+        return "STOP", audit, summary
+    # Anything else that is not one clean request and answer excludes the slot; it still counts.
+    exclude = []
+    if exit_code != 0:
+        exclude.append(f"run exited {exit_code}")
+    if tools or native["tool_use"]:
+        exclude.append(f"tool requested: {tools or native['tool_use']}")
+    if summary["retries"] or summary["errors"]:
+        exclude.append("retry or error events present")
+    if summary["steps"] != 1:
+        exclude.append(f"{summary['steps']} steps, expected 1")
+    if provider == "claude-agent" and (native["assistant_messages"] != 1 or native["request_ids"] > 1):
+        exclude.append(f"native transcript shows {native['assistant_messages']} messages, "
+                       f"{native['request_ids']} request IDs")
+    if not text.strip():
+        exclude.append("no answer text")
+    if exclude:
+        return "EXCLUDE", exclude, summary
+    note = [] if finishes and finishes[-1] == "stop" else [f"kept as sent; last finish reason {finishes[-1:]}"]
+    return "COLLECTED", ["one request, one answer, no tool request, no retry, canary absent", *note], summary

@@ -44,7 +44,8 @@ STUDY_FILES = {"answer.md", "summary.json", "run.jsonl", "export.json", "context
 # Reviewed allowlist of the evidence store. Anything else stops packaging (names only are printed).
 SETUP_FILES = {"stage-link.log", "dependencies.log", "stage.log", "stage.complete", "mounts.json", "link.log",
                "useradd.log", "collector-boundary-canary.txt", "guard.log", "browser.log", "nft-ruleset.txt",
-               "SHA256SUMS"}                                         # owner-step.sh
+               "SHA256SUMS",                                         # owner-step.sh
+               "b2.log", "b3.log"}  # Dec 19 browser relaunches by hand (interrupted; passed), see HANDOFF
 TOP_FILE = re.compile(r"signin-(?:dryrun|claude|openai)-[a-z0-9-]{1,40}-[0-9a-f]{6}\.log"   # signin.py
                       r"|(?:teardown|package|write-disk)-\d{8}T\d{6}Z\.log")              # this script
 RECORD_DIR = re.compile(r"(?:study|practice)-(?:dryrun|claude|openai)-[a-z0-9-]{1,60}-[0-9a-f]{6}")

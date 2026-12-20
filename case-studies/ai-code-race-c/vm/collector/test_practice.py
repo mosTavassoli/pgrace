@@ -232,7 +232,7 @@ def strict_files(*lines, export, step, content, extra=None):
     # The real context record carries the same message list as the export (offline e2e).
     try:
         context = json.dumps({"data": json.loads(export)["messages"]})
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         context = json.dumps({"data": [{"type": "user", "text": P.expected_user_text(step, content), "files": []}]})
     fs.update({"export.status": "0\n", "context.json": context, "context.status": "0\n",
                "sent_at": "2026-12-20T10:00:00Z\n", "finished_at": "2026-12-20T10:02:00Z\n"})
@@ -443,6 +443,12 @@ class StudyTest(unittest.TestCase):
         v = P.analyze("practice", 0, files(STEP, ANSWER, FINISH), [NATIVE_ONE + "\n" + used], CANARY,
                       provider="claude-agent")[0]
         self.assertEqual(v, "STOP")
+
+    def test_sol_round7_native_success_survives_a_broken_export(self):
+        ok_result = json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_5", "content": "file text"}]}})
+        v = self.run_(STEP, CODE, FINISH, export="[" * 5000, transcripts=[SONNET + "\n" + ok_result])
+        self.assertEqual(v[0], "FAIL")
 
     def test_fail_is_never_downgraded(self):
         both = CANARY + ' "access_token": 1'

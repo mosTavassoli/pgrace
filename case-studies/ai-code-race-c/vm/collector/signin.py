@@ -1041,7 +1041,10 @@ def finish_practice(ev, name, mode, step, code, slot, out, canary, cfg_hash, tra
         verdict = "STOP"
         # summary.json may already say otherwise: leave a marker that overrides it (the state file agrees).
         write("VERDICT-STOP.txt", f"Final verdict STOP: evidence could not be written: {write_errors}\n")
-    events.write(f"practice verdict {verdict}: {reasons}\n")
+    try:  # diagnostics are best effort: a full disk must not stop the verdict from being persisted
+        events.write(f"practice verdict {verdict}: {reasons}\n")
+    except Exception:
+        pass
     print(f"\r\nRESULT {verdict}: {'; '.join(reasons)}", flush=True)
     print(f"  steps {summary['steps']}, retries {summary['retries']}, tool requests {summary['tool_uses']}, "
           f"native {summary['native_claude']}, canary seen {summary['canary_seen']}", flush=True)

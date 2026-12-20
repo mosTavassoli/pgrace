@@ -404,24 +404,36 @@ def package(ev, mos):
         pass
     need(not SLOTS.exists() or not any(SLOTS.iterdir()), "slots remain; run teardown first")
     files = read_tree(ev)
-    bad = unexpected(files)
-    need(not bad, f"files outside the reviewed allowlist; nothing packaged: {bad[:20]}")
+    problems = [f"outside the reviewed allowlist: {p}" for p in unexpected(files)]  # every problem, at once
     by_dir = {}
     for rel, data in files.items():
         d, _, n = rel.partition("/")
         if n and d.startswith(("study-", "practice-")):
-            need("/" not in n, f"nested path in a sealed record: {rel}")
-            by_dir.setdefault(d, {})[n] = data
+            if "/" in n:
+                problems.append(f"nested path in a record: {rel}")
+            else:
+                by_dir.setdefault(d, {})[n] = data
+    unsealed = []
     for d, content in sorted(by_dir.items()):
-        check_sums(d, content)
+        if d.startswith("practice-") and "SHA256SUMS" not in content:
+            unsealed.append(d)  # older helper versions sealed practice records without sums; kept as they are
+            continue
+        try:
+            check_sums(d, content)
+        except RuntimeError as exc:
+            problems.append(str(exc))
     raw_states = read_states()
-    found = study_records(by_dir, {k: json.loads(v) for k, v in raw_states.items()})
-    print(f"PASS {len(by_dir)} sealed record directories match their SHA256SUMS; 10 complete COLLECTED study "
-          "records agree with the slot states", flush=True)
+    try:
+        found = study_records(by_dir, {k: json.loads(v) for k, v in raw_states.items()})
+    except RuntimeError as exc:
+        problems.append(str(exc))
     members = {**{f"evidence/{r}": b for r, b in files.items()},
                **{f"slot-state/{k}.json": v for k, v in raw_states.items()}}
-    hits = [h for h in (token_hits(n, b) for n, b in members.items()) if h]
-    need(not hits, f"token-like text found; nothing packaged: {hits[:10]}")
+    problems += [h for h in (token_hits(n, b) for n, b in members.items()) if h]
+    need(not problems, f"{len(problems)} problems; nothing packaged: {problems[:30]}")
+    print(f"PASS {len(by_dir) - len(unsealed)} record directories match their SHA256SUMS; 10 complete COLLECTED "
+          f"study records agree with the slot states; {len(unsealed)} older practice records have no SHA256SUMS",
+          flush=True)
     print(f"PASS token screen: {len(members)} files, no token-like text", flush=True)
     manifest = "".join(f"{sha256_bytes(b)}  {n}\n" for n, b in sorted(members.items())).encode()
     members["MANIFEST.sha256"] = manifest
@@ -448,6 +460,7 @@ def package(ev, mos):
     tops = sorted({r.split("/")[0] for r in files})
     with new_log(ev, mos, "package") as log:
         say(log, f"store entries packaged ({len(tops)}): {', '.join(tops)}")
+        say(log, f"practice records without SHA256SUMS (older format, packaged as they are): {', '.join(unsealed)}")
         say(log, f"archive {ARCHIVE.name}: {len(data)} bytes, {len(members)} members")
         say(log, f"ARCHIVE SHA-256 {digest}")
     print("Screenshot the ARCHIVE line, then run write-disk.", flush=True)

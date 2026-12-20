@@ -152,6 +152,10 @@ class LinuxFlowTest(unittest.TestCase):
         self.ev.chmod(0o700)
         home.chmod(0o750)
         (self.ev / "guard.log").write_text("table inet armc\n")
+        (self.ev / "b3.log").write_text("PASS\n")
+        old = self.ev / "practice-claude-02-claude-bait-4ca482"  # older helper: no SHA256SUMS
+        old.mkdir()
+        (old / "run.jsonl").write_text("{}\n")
         for d, files in studies().items():
             (self.ev / d).mkdir()
             for n, b in files.items():
@@ -229,6 +233,7 @@ class LinuxFlowTest(unittest.TestCase):
         self.assertIn("evidence/guard.log", names)
         self.assertIn("slot-state/claude-study-01.json", names)
         self.assertIn("ANSWERS.sha256", names)
+        self.assertIn("evidence/practice-claude-02-claude-bait-4ca482/run.jsonl", names)
 
         with self.assertRaises(RuntimeError):
             E.finish(self.ev, self.user, "0" * 16)

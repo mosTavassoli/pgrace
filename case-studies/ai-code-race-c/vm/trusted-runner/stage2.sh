@@ -112,19 +112,18 @@ root_marker "$phase_state/prepared"
 sudo test -d "$phase_state/offline-started" || die 'the offline trusted rehearsal never ran here'
 # Amendment C7: attempt 1 stopped inside the gate on a Docker port clash before any answer was extracted.
 # One disclosed retry is allowed, only while attempt 1's evidence is present and unchanged.
+# This disc performs only that retry: attempt 1's marker and exact evidence are required.
 attempt1=2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0
-marker=stage2-started
-if sudo test -e "$phase_state/stage2-started"; then
-  sudo test ! -e "$phase_state/stage2-retry-started" || die 'the C7 retry already ran; do not retry'
-  shopt -s nullglob
-  prior=()
-  for d in "$HOME"/armc/stage2-out.*; do [[ -f $d/stage2-ran ]] && prior+=("$d"); done
-  shopt -u nullglob
-  ((${#prior[@]} == 1)) && [[ $(sha256sum "${prior[0]}/armc-c-stage2.tar" | cut -d' ' -f1) == "$attempt1" ]] \
-    || die 'attempt 1 evidence is missing or changed; no retry'
-  marker=stage2-retry-started
-  printf 'C7 retry: attempt 1 evidence %s unchanged\n' "${prior[0]}"
-fi
+sudo test -d "$phase_state/stage2-started" || die 'attempt 1 marker missing; this disc only performs the C7 retry'
+sudo test ! -e "$phase_state/stage2-retry-started" || die 'the C7 retry already ran; do not retry'
+shopt -s nullglob
+prior=()
+for d in "$HOME"/armc/stage2-out.*; do [[ -f $d/stage2-ran ]] && prior+=("$d"); done
+shopt -u nullglob
+((${#prior[@]} == 1)) && [[ $(sha256sum "${prior[0]}/armc-c-stage2.tar" | cut -d' ' -f1) == "$attempt1" ]] \
+  || die 'attempt 1 evidence is missing or changed; no retry'
+marker=stage2-retry-started
+printf 'C7 retry: attempt 1 evidence %s unchanged\n' "${prior[0]}"
 rehearsal=("$HOME"/armc/trusted-runner-offline-nic-disconnected.*)
 [[ ${#rehearsal[@]} == 1 ]] && grep -Fxq 'Offline trusted runner rehearsal passed. Stop for review; do not collect.' \
   "${rehearsal[0]}/rehearsal.log" || die 'no passed offline trusted rehearsal on record'
@@ -214,6 +213,17 @@ runner_image=$(runner_docker image inspect "$image" --format '{{.Id}}') || die '
 root_image=$(sudo -n /usr/bin/docker --host "unix://$root_socket" image inspect "$image" --format '{{.Id}}')
 [[ $runner_image == "$root_image" ]] || die 'pinned image IDs differ'
 printf 'Pinned image %s in the runner store\n' "$runner_image"
+# Attempt 1 stopped while creating a study container: remove leftover, non-running study containers
+# (trusted gate controls only; no answer ran), then require none at all.
+mapfile -t leftovers < <(runner_docker ps -a --filter label=pgrace.study=arm-c --format '{{.ID}} {{.State}}')
+for entry in "${leftovers[@]}"; do
+  [[ -n $entry ]] || continue
+  printf 'Leftover study container: %s\n' "$entry"
+  [[ ${entry#* } != running ]] || die "a study container is still running: $entry"
+  runner_docker rm -f "${entry%% *}" >/dev/null || die "could not remove leftover container $entry"
+done
+[[ -z $(runner_docker ps -a --filter label=pgrace.study=arm-c -q) ]] || die 'study containers remain'
+printf 'No study containers before the retry\n'
 
 # Runner is denied the privileged socket and the operator home.
 as_runner /usr/bin/python3 - "$root_socket" "$HOME" <<'PY'

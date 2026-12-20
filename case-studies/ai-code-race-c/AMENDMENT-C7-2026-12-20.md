@@ -14,20 +14,24 @@ The trusted gate then ran:
 
 - `unsafe`: overlap workload 100/100 trials with an overlap (95 across instances), no errors → `gate unsafe PASS`.
 - `local`: 97/100 trials with a cross-instance overlap, no errors → `gate local PASS`.
-- `room-lock`: its PostgreSQL container never started. Rootless Docker answered
-  `error while calling RootlessKit PortManager.AddPort(): listen tcp4 127.0.0.1:32770: bind: address
-  already in use`, and Testcontainers' retries hit the same error. No room-lock trial ran.
+- `room-lock`: its PostgreSQL container did not start. The log shows one failed container start, where
+  rootless Docker answered `error while calling RootlessKit PortManager.AddPort(): listen tcp4
+  127.0.0.1:32770: bind: address already in use`, wrapped in Testcontainers' retry-limit exception. No
+  room-lock trial ran.
 
 The test stopped there, as designed, before extracting any answer. Maven exited 1 and `stage2.sh` stopped.
 The evidence was exported unchanged over the approved disk channel: **archive SHA-256
 `2fc504c05e504a78d79d7994b21cba6e31cc9011d51ad42212928f875e372ad0`**, received and matched on the host.
 
-## Cause
+Attempt 1 is recorded as **inconclusive**: the gate did not complete.
 
-The harness let Docker choose the host port. Docker allocates from 32768 upwards (the first two
-containers got 32768 and 32769), which is inside Linux's ephemeral port range. The control apps open many
-loopback client connections whose local ports come from the same range, so the next port Docker picked
-was already held. This is a harness infrastructure fault, not a control result: the gate's room-lock
+## Likely cause
+
+The harness let Docker choose the host port. Docker allocated from 32768 upwards (the first two
+containers got 32768 and 32769), which is inside Linux's default ephemeral port range. The control apps
+open many loopback client connections whose local ports come from the same range, so the likely cause is
+that one of them held 32770. The logs confirm the bind failure; they do not show which socket held the
+port. Either way it is a harness infrastructure fault, not a control result: the gate's room-lock
 criterion was never evaluated. The December offline rehearsal used the same code and did not hit it.
 
 ## Change
@@ -35,14 +39,18 @@ criterion was never evaluated. The December offline rehearsal used the same code
 1. `BookingGateTest.measure` binds PostgreSQL to an explicit loopback host port that is free at that moment
    and below the kernel's ephemeral range (`/proc/sys/net/ipv4/ip_local_port_range`), starting at 20000,
    never 9092, and not reused within a run. It applies to the gate controls and the answers alike.
-2. `stage2.sh` allows exactly one retry, under a new root-owned marker `stage2-retry-started`, only while
-   attempt 1's output is present with the archive hash above. Every other check is unchanged. The retry
-   runs the **full** gate again, first; if the gate fails, Stage 2 stops and is reported inconclusive with
-   no further attempt.
+2. The retry disc's `stage2.sh` performs only this retry: it requires attempt 1's `stage2-started`
+   marker and attempt 1's output with the archive hash above, creates a new root-owned marker
+   `stage2-retry-started`, and removes leftover non-running study containers from attempt 1 (trusted gate
+   controls only), then requires none. Every other check is unchanged. The retry runs the **full** gate
+   again, first; if the gate fails, Stage 2 stops and is reported inconclusive with no further attempt.
 
-## Why this is not tuning or a silent rerun
+## An explicit exception to the frozen stop rule
 
-The plan says to stop and report the study inconclusive if the offline gate fails, not to tune, and not to
-rerun silently. Here the gate did not fail its thresholds; one control could not start for an
-infrastructure reason, and no answer outcome is known to anyone. The fix touches only port selection, not
-thresholds, trials, timing or scoring. The retry is disclosed here, before it runs, and in the results.
+The frozen plan (C3 item 11) says that if the offline gate fails, we stop, report the study inconclusive
+and do not tune; it also says not to rerun silently. This retry is an **explicit, owner-approved exception**
+to that stop rule, not compliance with it. We accept it because the gate did not fail its thresholds: one
+control could not start for an infrastructure reason, no answer was extracted, and no answer outcome is
+known to anyone. The fix changes only port selection, not thresholds, trials, timing or scoring. Attempt 1
+stays in the record as inconclusive, and the exception is disclosed here, before the retry, and in the
+results.

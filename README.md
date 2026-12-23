@@ -107,13 +107,40 @@ report.assertNoViolations();
 ## How a trial runs
 
 - Use a disposable database. If you supply reset SQL, it is committed on a separate connection before each trial. Multiple statements are allowed. Leave transaction control to pgrace.
-- Every worker reaches the start gate before release. Borrow connections inside the operation, after release. Use a pool with at least as many connections as workers; a smaller pool can serialize the race. v1 does not check pool size or warn about it.
+- Every worker reaches the start gate before release. Borrow connections inside the operation, after release. Use a pool with at least as many connections as workers; a smaller pool can serialize the race. 0.1.0 does not check pool size or warn about it.
 - Each operation owns its transaction and returns or throws only after commit or rollback. In Spring, do not put `@Transactional` on the test class or method. The transaction is bound to the test thread, not the workers, and uncommitted setup may be invisible to them.
 - An operation either succeeds, throws a declared business rejection, hits a database conflict (`40P01` or `40001` anywhere in its cause chain), or errors. Conflicts take precedence. `rejectsWith` matches only the top-level exception, not its causes. Spring and other frameworks may wrap your exception; declare the wrapper or unwrap it in the operation.
 - After all workers finish, each invariant runs on a fresh connection. Use a read-only query that returns one row with one non-null SQL boolean. `false` or a success-count mismatch is a violation unless the trial also had an error. Unexpected operation exceptions, SQL errors, and malformed results are errors. The report counts violated trials and error trials separately. `assertNoViolations()` fails on either.
 - The default is one trial with a 30-second timeout. Set `trialTimeout(Duration)` to change it. An abort throws `RaceAbortedError`, an `AssertionError` with the completed trials in `partialReport()`. On timeout, pgrace requests interruption but cannot force operations to stop. It never starts another trial after a timeout; do not reuse that test data until the operations have stopped.
 
 The start gate improves the chance of overlap. It cannot guarantee that SQL overlaps or that a bug shows up. A pass means no violation was seen, not that none can happen.
+
+## Unreleased changes
+
+These are on `master` and are **not in 0.1.0**.
+
+```java
+PgRace.on(dataSource)
+    .reset("UPDATE item SET stock = 1 WHERE id = 1; DELETE FROM reservation")
+    .race(20, () -> shop.reserve(1))
+    .rejectsWith(SoldOut.class)
+    .expectSuccesses(1)
+    .expectRejections(19)   // the other callers must see SoldOut
+    .expectDbConflicts(0)   // and never a deadlock or serialization failure
+    .checkPoolCapacity()    // abort if the pool cannot give each worker a connection
+    .invariant("exactly one reservation", "SELECT count(*) = 1 FROM reservation")
+    .trials(20)
+    .run()
+    .assertNoViolations();
+```
+
+- `checkPoolCapacity()` holds one PostgreSQL session per worker at the same time, once, before the first trial. With a pool of 1, the naive shop passes every trial because the operations run one after another. The check aborts that run instead. It only helps if your operations use the same `DataSource`, and it does not prove that any SQL overlapped.
+- `expectRejections` and `expectDbConflicts` fail the trial if the count differs. `expectAtLeastSuccesses` fails it if fewer operations succeed. They are not checked in a trial where an operation errored. `run()` rejects impossible combinations before touching the database, including a positive `expectRejections` without `rejectsWith`.
+- A passing report shows outcome totals, how many trials had no success (if any), and whether pool capacity was checked. Print the report to see them; `assertNoViolations()` is silent on a pass.
+- A run with errors and no violations now starts with `ERROR`, not `VIOLATED in 0`.
+- **Behavior change:** invariants run in a read-only transaction that is rolled back. An invariant that writes, or uses `SELECT ... FOR UPDATE`, is now an error. This guards against mistakes, not hostile SQL: a statement such as `COMMIT` inside the invariant can still escape it. The `DataSource` must return a separate connection each time, not one shared connection.
+
+The reasons, rejected ideas and review findings are in [`openspec/`](openspec/README.md).
 
 ## Measurement results
 

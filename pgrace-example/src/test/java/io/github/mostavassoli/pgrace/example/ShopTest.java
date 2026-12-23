@@ -1,9 +1,13 @@
 package io.github.mostavassoli.pgrace.example;
 
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.mostavassoli.pgrace.PgRace;
+import io.github.mostavassoli.pgrace.RaceAbortedError;
 import io.github.mostavassoli.pgrace.RaceReport.InvariantStatus;
 import io.github.mostavassoli.pgrace.RaceReport.Outcome;
 import io.github.mostavassoli.pgrace.RaceReport.TrialStatus;
@@ -68,8 +72,90 @@ class ShopTest {
             assertEquals(20, trial.counts().values().stream().mapToInt(Integer::intValue).sum());
             assertEquals(2, trial.invariants().size());
         }
-        assertEquals(report.violatedTrials() + report.errorTrials() != 0,
+        assertEquals(0, report.errorTrials(), report::toString);
+        assertEquals(report.violatedTrials() != 0,
                 report.firstFailingTrial().isPresent());
+    }
+
+    @Test
+    void forcedRaceIsAlwaysReported() {
+        // Both workers read stock 1 before either writes, so this does not depend on timing.
+        var bothHaveRead = new CyclicBarrier(2);
+        var shop = new Shop(pool) {
+            @Override
+            void takeStock(Connection connection, int itemId) throws SQLException {
+                int stock;
+                try (var statement = connection.createStatement();
+                     var rows = statement.executeQuery("SELECT stock FROM item WHERE id = " + itemId)) {
+                    assertTrue(rows.next());
+                    stock = rows.getInt(1);
+                }
+                assertEquals(1, stock);
+                assertDoesNotThrow(() -> bothHaveRead.await(10, TimeUnit.SECONDS));
+                try (var statement = connection.createStatement()) {
+                    statement.executeUpdate("UPDATE item SET stock = " + (stock - 1) + " WHERE id = " + itemId);
+                }
+            }
+        };
+        var report = PgRace.on(pool)
+                .reset("UPDATE item SET stock = 1 WHERE id = 1; DELETE FROM reservation")
+                .race(2, () -> shop.reserve(1))
+                .expectSuccesses(1)
+                .invariant("stock is 0", "SELECT stock = 0 FROM item WHERE id = 1")
+                .invariant("exactly one reservation", "SELECT count(*) = 1 FROM reservation")
+                .checkPoolCapacity()
+                .trials(5)
+                .run();
+        assertEquals(5, report.violatedTrials(), report::toString);
+        for (var trial : report.trials()) {
+            assertEquals(2, trial.counts().get(Outcome.SUCCESS));
+            assertEquals(InvariantStatus.PASS, trial.invariants().get(0).status());
+            assertEquals(InvariantStatus.FAIL, trial.invariants().get(1).status());
+        }
+    }
+
+    @Test
+    void poolCheckCatchesAPoolThatHidesTheNaiveRace() {
+        var config = ShopDatabase.config(postgres, 1);
+        config.setConnectionTimeout(3000);
+        try (var single = new HikariDataSource(config)) {
+            var hidden = ShopDatabase.race(single, new NaiveShop(single), 5).run();
+            assertEquals(0, hidden.violatedTrials() + hidden.errorTrials(), hidden::toString);
+            assertTrue(hidden.toString().contains("Pool capacity: not checked."));
+
+            var failure = assertThrows(RaceAbortedError.class,
+                    () -> ShopDatabase.race(single, new NaiveShop(single), 5).checkPoolCapacity().run());
+            assertTrue(failure.getMessage().startsWith("Pool capacity check failed: got 1 of 20 connections at once"),
+                    failure::getMessage);
+            assertEquals(0, single.getHikariPoolMXBean().getActiveConnections());
+        }
+    }
+
+    @Test
+    void invariantCannotChangeTheData() throws SQLException {
+        var report = PgRace.on(pool).reset("UPDATE item SET stock = 7 WHERE id = 1").race(2, () -> {})
+                .invariant("writes", "UPDATE item SET stock = 0 WHERE id = 1 RETURNING true")
+                .invariant("stock is still 7", "SELECT stock = 7 FROM item WHERE id = 1").run();
+        var checks = report.trials().getFirst().invariants();
+        assertEquals(InvariantStatus.ERROR, checks.get(0).status());
+        assertTrue(checks.get(0).detail().contains("read-only transaction"), checks.get(0)::detail);
+        assertEquals(InvariantStatus.PASS, checks.get(1).status());
+        try (var connection = pool.getConnection()) {
+            assertTrue(connection.getAutoCommit());
+        }
+    }
+
+    @Test
+    void invariantWithSeveralStatementsNeverPasses() {
+        // Transaction control can escape the read-only transaction, so these may write. They must not pass.
+        var report = PgRace.on(pool).race(2, () -> {})
+                .invariant("commit first", "COMMIT; UPDATE item SET stock = 0 WHERE id = 1; SELECT true")
+                .invariant("commit last", "SELECT true; COMMIT; UPDATE item SET stock = 0 WHERE id = 1")
+                .invariant("two queries", "SELECT true; SELECT true")
+                .invariant("commit only", "SELECT true; COMMIT").run();
+        for (var check : report.trials().getFirst().invariants()) {
+            assertEquals(InvariantStatus.ERROR, check.status(), check::toString);
+        }
     }
 
     @Test

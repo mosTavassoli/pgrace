@@ -1,5 +1,6 @@
 package io.github.mostavassoli.pgrace;
 
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -34,6 +35,10 @@ public final class PgRace {
     private int workers;
     private ThrowingRunnable operation;
     private Integer expectedSuccesses;
+    private Integer minimumSuccesses;
+    private Integer expectedRejections;
+    private Integer expectedConflicts;
+    private boolean checkPool;
     private int trials = 1;
     private Duration timeout = Duration.ofSeconds(30);
 
@@ -89,6 +94,64 @@ public final class PgRace {
     }
 
     /**
+     * Sets the minimum number of successful operations expected per trial. Use this when the exact number can vary.
+     * Reported like an invariant. Not checked in a trial where an operation errored.
+     * @param count minimum number of operations that return normally, at least one
+     * @return this builder
+     */
+    public PgRace expectAtLeastSuccesses(int count) {
+        if (count < 1) {
+            throw new IllegalArgumentException("Minimum successes must be at least one");
+        }
+        minimumSuccesses = count;
+        return this;
+    }
+
+    /**
+     * Sets the exact number of declared business rejections expected per trial.
+     * Reported like an invariant. Not checked in a trial where an operation errored.
+     * A positive count needs {@link #rejectsWith}; otherwise {@link #run} throws {@link IllegalStateException}.
+     * @param count expected number of operations that throw a type declared in {@link #rejectsWith}
+     * @return this builder
+     */
+    public PgRace expectRejections(int count) {
+        if (count < 0) {
+            throw new IllegalArgumentException("Expected rejections cannot be negative");
+        }
+        expectedRejections = count;
+        return this;
+    }
+
+    /**
+     * Sets the exact number of database conflicts (deadlocks and serialization failures) expected per trial.
+     * Reported like an invariant. Not checked in a trial where an operation errored.
+     * @param count expected number of conflicts; use zero if callers must never see one
+     * @return this builder
+     */
+    public PgRace expectDbConflicts(int count) {
+        if (count < 0) {
+            throw new IllegalArgumentException("Expected database conflicts cannot be negative");
+        }
+        expectedConflicts = count;
+        return this;
+    }
+
+    /**
+     * Checks, once before the first trial, that the data source can give each worker its own PostgreSQL session at the
+     * same time. A smaller pool can serialize the operations and hide a race. If the check fails, the run is aborted.
+     * The check has the same time limit as a trial. After a timeout, pgrace waits up to one more second for the held
+     * connections to be returned. A blocked JDBC call can outlive that.
+     *
+     * <p>This only helps if the operations use the same data source. It cannot tell how many connections each
+     * operation needs, and a passing check does not prove that any SQL overlapped.
+     * @return this builder
+     */
+    public PgRace checkPoolCapacity() {
+        checkPool = true;
+        return this;
+    }
+
+    /**
      * Replaces the list of expected business rejection types.
      * @param types types matched against the thrown exception, not its causes
      * @return this builder
@@ -106,7 +169,8 @@ public final class PgRace {
     /**
      * Adds a rule to check against committed data after each trial.
      * @param name label for the rule in the report
-     * @param sql a query returning one row with one non-null SQL boolean
+     * @param sql a query returning one row with one non-null SQL boolean; it runs in a read-only transaction
+     *            that is rolled back. This guards against mistakes; SQL with its own transaction control can escape it
      * @return this builder
      */
     public PgRace invariant(String name, String sql) {
@@ -144,23 +208,78 @@ public final class PgRace {
     /**
      * Runs the configured trials.
      * @return the completed trial results
-     * @throws RaceAbortedError if a trial cannot finish
+     * @throws IllegalStateException if the configuration is incomplete or its expected outcomes are impossible
+     * @throws RaceAbortedError if the pool check fails or a trial cannot finish
      */
     public RaceReport run() {
         if (operation == null) {
             throw new IllegalStateException("Configure race(n, operation) before running");
         }
-        if (expectedSuccesses == null && invariants.isEmpty()) {
-            throw new IllegalStateException("Configure at least one invariant or expectSuccesses");
+        if (invariants.isEmpty() && expectedSuccesses == null && minimumSuccesses == null
+                && expectedRejections == null && expectedConflicts == null) {
+            throw new IllegalStateException("Configure at least one invariant or expected outcome");
+        }
+        if (expectedSuccesses != null && minimumSuccesses != null) {
+            throw new IllegalStateException("Use either expectSuccesses or expectAtLeastSuccesses, not both");
         }
         if (expectedSuccesses != null && expectedSuccesses > workers) {
             throw new IllegalStateException("Expected successes cannot exceed the worker count");
+        }
+        long expected = 0;
+        for (var count : new Integer[] { expectedSuccesses, minimumSuccesses, expectedRejections, expectedConflicts }) {
+            expected += count == null ? 0 : count;
+        }
+        if (expected > workers) {
+            throw new IllegalStateException("Expected outcomes cannot exceed the worker count");
+        }
+        boolean rejectionsKnown = expectedRejections != null || rejections.isEmpty(); // None declared means zero.
+        if (expectedSuccesses != null && rejectionsKnown && expectedConflicts != null && expected != workers) {
+            throw new IllegalStateException("Expected successes, rejections and conflicts must add up to the worker count");
+        }
+        if (expectedRejections != null && expectedRejections > 0 && rejections.isEmpty()) {
+            throw new IllegalStateException("Declare the expected rejection types with rejectsWith");
+        }
+        if (checkPool) {
+            verifyPoolCapacity();
         }
         var results = new ArrayList<TrialResult>();
         for (int i = 0; i < trials; i++) {
             results.add(runTrial(i + 1, results));
         }
-        return new RaceReport(results);
+        return report(results);
+    }
+
+    private RaceReport report(List<TrialResult> results) {
+        return new RaceReport(results, checkPool ? workers : 0);
+    }
+
+    private void verifyPoolCapacity() {
+        var check = new PoolCheck(dataSource, workers);
+        var task = new FutureTask<>(check);
+        Thread.ofPlatform().daemon().name("pgrace-pool-check").start(task);
+        try {
+            task.get(TimeUnit.NANOSECONDS.convert(timeout), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw abandonPoolCheck(check, task, "timed out after " + timeout, e);
+        } catch (InterruptedException e) {
+            var failure = abandonPoolCheck(check, task, "interrupted", e);
+            Thread.currentThread().interrupt();
+            throw failure;
+        } catch (ExecutionException e) {
+            throw poolFailure(check.held(), e.getCause().toString(), e.getCause());
+        }
+    }
+
+    private RaceAbortedError abandonPoolCheck(PoolCheck check, FutureTask<Void> task, String reason, Exception cause) {
+        check.abandon(() -> task.cancel(true), cause);
+        return poolFailure(check.held(), reason, cause);
+    }
+
+    private RaceAbortedError poolFailure(int held, String reason, Throwable cause) {
+        return new RaceAbortedError("Pool capacity check failed: got " + held + " of " + workers
+                + " connections at once (" + reason + ")"
+                + (held < workers ? ". A pool smaller than the worker count can hide a race" : ""),
+                cause, new RaceReport(List.of(), 0), trials);
     }
 
     private TrialResult runTrial(int number, List<TrialResult> completed) {
@@ -177,19 +296,19 @@ public final class PgRace {
             trial.cancel(true);
             Thread.currentThread().interrupt();
             throw new RaceAbortedError("Trial " + number + " was interrupted. Work may still be running",
-                    e, new RaceReport(completed), trials);
+                    e, report(completed), trials);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof TimeoutException) {
                 throw timeoutFailure(number, e.getCause(), completed);
             }
             throw new RaceAbortedError("Trial " + number + " could not complete: " + e.getCause(),
-                    e.getCause(), new RaceReport(completed), trials);
+                    e.getCause(), report(completed), trials);
         }
     }
 
     private RaceAbortedError timeoutFailure(int number, Throwable cause, List<TrialResult> completed) {
         return new RaceAbortedError("Trial " + number + " timed out after " + timeout + ". Work may still be running",
-                cause, new RaceReport(completed), trials);
+                cause, report(completed), trials);
     }
 
     private TrialResult executeTrial(int number, long start, long budget) throws Exception {
@@ -211,12 +330,31 @@ public final class PgRace {
             }
         }
         var results = new ArrayList<InvariantResult>();
+        if (counts.get(Outcome.ERROR) == 0) {
+            // With errors the counts are incomplete, and the trial is already reported as an error.
+            if (minimumSuccesses != null) {
+                results.add(expectation("at least " + minimumSuccesses + " successful",
+                        counts.get(Outcome.SUCCESS) >= minimumSuccesses));
+            }
+            if (expectedRejections != null) {
+                results.add(expectation("exactly " + expectedRejections + " rejected",
+                        counts.get(Outcome.REJECTED).equals(expectedRejections)));
+            }
+            if (expectedConflicts != null) {
+                results.add(expectation("exactly " + expectedConflicts + " DB conflicts",
+                        counts.get(Outcome.DB_CONFLICT).equals(expectedConflicts)));
+            }
+        }
         for (var invariant : invariants) {
             checkTime(start, budget);
             results.add(checkInvariant(invariant));
         }
         checkTime(start, budget);
         return new TrialResult(number, counts, results, expectedSuccesses, firstError);
+    }
+
+    private static InvariantResult expectation(String name, boolean met) {
+        return new InvariantResult(name, met ? InvariantStatus.PASS : InvariantStatus.FAIL, "");
     }
 
     private void resetData() throws SQLException {
@@ -280,13 +418,51 @@ public final class PgRace {
     }
 
     private InvariantResult checkInvariant(Invariant invariant) {
-        try (var connection = dataSource.getConnection();
-             var statement = connection.createStatement();
-             var rows = statement.executeQuery(invariant.sql())) {
-            return readInvariant(invariant.name(), rows);
+        try (var connection = dataSource.getConnection()) {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            InvariantResult result;
+            try {
+                result = queryReadOnly(connection, invariant);
+            } catch (Throwable failure) {
+                cleanUp(failure, () -> endTransaction(connection, autoCommit));
+                throw failure;
+            }
+            endTransaction(connection, autoCommit);
+            return result;
         } catch (SQLException e) {
-            return new InvariantResult(invariant.name(), InvariantStatus.ERROR, e.toString());
+            var detail = new StringBuilder(e.toString());
+            for (var cleanup : e.getSuppressed()) {
+                detail.append("; cleanup also failed: ").append(cleanup);
+            }
+            return new InvariantResult(invariant.name(), InvariantStatus.ERROR, detail.toString());
         }
+    }
+
+    private static InvariantResult queryReadOnly(Connection connection, Invariant invariant) throws SQLException {
+        try (var statement = connection.createStatement()) {
+            // Plain SQL, because drivers and pools may ignore Connection.setReadOnly.
+            statement.execute("SET TRANSACTION READ ONLY");
+            try (var rows = statement.executeQuery(invariant.sql())) {
+                return readInvariant(invariant.name(), rows);
+            }
+        }
+    }
+
+    /** Runs a cleanup step after a failure, without letting a second failure replace the first. */
+    static void cleanUp(Throwable failure, ThrowingRunnable step) {
+        try {
+            step.run();
+        } catch (Throwable problem) {
+            if (problem != failure) {
+                failure.addSuppressed(problem);
+            }
+        }
+    }
+
+    private static void endTransaction(Connection connection, boolean autoCommit) throws SQLException {
+        connection.rollback();
+        connection.setAutoCommit(autoCommit);
     }
 
     static InvariantResult readInvariant(String name, ResultSet rows) throws SQLException {

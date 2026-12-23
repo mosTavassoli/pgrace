@@ -146,6 +146,19 @@ class ShopTest {
     }
 
     @Test
+    void invariantWithSeveralStatementsNeverPasses() {
+        // Transaction control can escape the read-only transaction, so these may write. They must not pass.
+        var report = PgRace.on(pool).race(2, () -> {})
+                .invariant("commit first", "COMMIT; UPDATE item SET stock = 0 WHERE id = 1; SELECT true")
+                .invariant("commit last", "SELECT true; COMMIT; UPDATE item SET stock = 0 WHERE id = 1")
+                .invariant("two queries", "SELECT true; SELECT true")
+                .invariant("commit only", "SELECT true; COMMIT").run();
+        for (var check : report.trials().getFirst().invariants()) {
+            assertEquals(InvariantStatus.ERROR, check.status(), check::toString);
+        }
+    }
+
+    @Test
     void unexpectedExceptionFailsEvenWhenInvariantPasses() {
         var report = PgRace.on(pool).race(2, () -> { throw new IllegalStateException("unexpected failure"); })
                 .invariant("always true", "SELECT true").run();

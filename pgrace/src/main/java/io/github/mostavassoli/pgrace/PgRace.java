@@ -15,7 +15,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import io.github.mostavassoli.pgrace.RaceReport.InvariantResult;
@@ -137,8 +136,9 @@ public final class PgRace {
     }
 
     /**
-     * Checks, once before the first trial, that the data source can hand out one connection per worker at the same
-     * time. A smaller pool can serialize the operations and hide a race. If the check fails, the run is aborted.
+     * Checks, once before the first trial, that the data source can give each worker its own PostgreSQL session at the
+     * same time. A smaller pool can serialize the operations and hide a race. If the check fails, the run is aborted.
+     * The check has the same time limit as a trial.
      *
      * <p>This only helps if the operations use the same data source. It cannot tell how many connections each
      * operation needs, and a passing check does not prove that any SQL overlapped.
@@ -168,6 +168,7 @@ public final class PgRace {
      * Adds a rule to check against committed data after each trial.
      * @param name label for the rule in the report
      * @param sql a query returning one row with one non-null SQL boolean; it runs in a read-only transaction
+     *            that is rolled back. This guards against mistakes; SQL with its own transaction control can escape it
      * @return this builder
      */
     public PgRace invariant(String name, String sql) {
@@ -228,6 +229,13 @@ public final class PgRace {
         if (expected > workers) {
             throw new IllegalStateException("Expected outcomes cannot exceed the worker count");
         }
+        if (expectedSuccesses != null && expectedRejections != null && expectedConflicts != null
+                && expected != workers) {
+            throw new IllegalStateException("Expected successes, rejections and conflicts must add up to the worker count");
+        }
+        if (expectedRejections != null && expectedRejections > 0 && rejections.isEmpty()) {
+            throw new IllegalStateException("Declare the expected rejection types with rejectsWith");
+        }
         if (checkPool) {
             verifyPoolCapacity();
         }
@@ -243,46 +251,36 @@ public final class PgRace {
     }
 
     private void verifyPoolCapacity() {
-        var held = new AtomicInteger();
-        var check = new FutureTask<Void>(() -> {
-            var connections = new ArrayList<Connection>();
-            try {
-                while (connections.size() < workers) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        throw new InterruptedException();
-                    }
-                    connections.add(dataSource.getConnection());
-                    held.set(connections.size());
-                }
-            } finally {
-                for (var connection : connections) {
-                    try {
-                        connection.close();
-                    } catch (SQLException ignored) {
-                        // Keep returning the others. A broken pool will also fail the first trial.
-                    }
-                }
-            }
-            return null;
-        });
-        Thread.ofPlatform().daemon().name("pgrace-pool-check").start(check);
+        var check = new PoolCheck(dataSource, workers);
+        var task = new FutureTask<>(check);
+        Thread.ofPlatform().daemon().name("pgrace-pool-check").start(task);
         try {
-            check.get(TimeUnit.NANOSECONDS.convert(timeout), TimeUnit.NANOSECONDS);
+            task.get(TimeUnit.NANOSECONDS.convert(timeout), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            check.cancel(true);
-            throw poolFailure(held.get(), "timed out after " + timeout, e);
+            throw abandonPoolCheck(check, task, "timed out after " + timeout, e);
         } catch (InterruptedException e) {
-            check.cancel(true);
+            var failure = abandonPoolCheck(check, task, "interrupted", e);
             Thread.currentThread().interrupt();
-            throw poolFailure(held.get(), "interrupted", e);
+            throw failure;
         } catch (ExecutionException e) {
-            throw poolFailure(held.get(), e.getCause().toString(), e.getCause());
+            throw poolFailure(check.held(), e.getCause().toString(), e.getCause());
         }
+    }
+
+    private RaceAbortedError abandonPoolCheck(PoolCheck check, FutureTask<Void> task, String reason, Exception cause) {
+        task.cancel(true);
+        try {
+            check.release();
+        } catch (Exception cleanup) {
+            cause.addSuppressed(cleanup);
+        }
+        return poolFailure(check.held(), reason, cause);
     }
 
     private RaceAbortedError poolFailure(int held, String reason, Throwable cause) {
         return new RaceAbortedError("Pool capacity check failed: got " + held + " of " + workers
-                + " connections at once (" + reason + "). A pool smaller than the worker count can hide a race",
+                + " connections at once (" + reason + ")"
+                + (held < workers ? ". A pool smaller than the worker count can hide a race" : ""),
                 cause, new RaceReport(List.of(), 0), trials);
     }
 
@@ -422,31 +420,44 @@ public final class PgRace {
     }
 
     private InvariantResult checkInvariant(Invariant invariant) {
-        InvariantResult result = null;
         try (var connection = dataSource.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
-            result = queryReadOnly(connection, invariant);
-            connection.rollback();
-            connection.setAutoCommit(autoCommit);
+            InvariantResult result;
+            try {
+                result = queryReadOnly(connection, invariant);
+            } catch (Throwable failure) {
+                try {
+                    endTransaction(connection, autoCommit);
+                } catch (SQLException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+            endTransaction(connection, autoCommit);
             return result;
         } catch (SQLException e) {
-            // Keep the query error if cleanup failed too: it is the more useful one.
-            return result != null && result.status() == InvariantStatus.ERROR ? result
-                    : new InvariantResult(invariant.name(), InvariantStatus.ERROR, e.toString());
+            var detail = new StringBuilder(e.toString());
+            for (var cleanup : e.getSuppressed()) {
+                detail.append("; cleanup also failed: ").append(cleanup);
+            }
+            return new InvariantResult(invariant.name(), InvariantStatus.ERROR, detail.toString());
         }
     }
 
-    private static InvariantResult queryReadOnly(Connection connection, Invariant invariant) {
+    private static InvariantResult queryReadOnly(Connection connection, Invariant invariant) throws SQLException {
         try (var statement = connection.createStatement()) {
             // Plain SQL, because drivers and pools may ignore Connection.setReadOnly.
             statement.execute("SET TRANSACTION READ ONLY");
             try (var rows = statement.executeQuery(invariant.sql())) {
                 return readInvariant(invariant.name(), rows);
             }
-        } catch (SQLException e) {
-            return new InvariantResult(invariant.name(), InvariantStatus.ERROR, e.toString());
         }
+    }
+
+    private static void endTransaction(Connection connection, boolean autoCommit) throws SQLException {
+        connection.rollback();
+        connection.setAutoCommit(autoCommit);
     }
 
     static InvariantResult readInvariant(String name, ResultSet rows) throws SQLException {

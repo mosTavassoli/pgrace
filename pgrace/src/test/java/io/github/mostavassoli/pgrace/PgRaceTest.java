@@ -8,6 +8,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -138,7 +139,7 @@ class PgRaceTest {
         assertSame(error, report.firstFailingTrial().orElseThrow());
         assertFailureText(report, """
                 VIOLATED in 1 of 2 trials. Error trials: 1.
-                Error trials that also failed an invariant: 1.
+                Error trials that also failed a check: 1.
 
                 First failing trial: 1
                   Successful: 2 (expected 1)
@@ -289,7 +290,7 @@ class PgRaceTest {
             if (calls.getAndIncrement() > 0) {
                 throw new SQLException("conflict", "40001");
             }
-        }).expectSuccesses(1).expectRejections(2).expectDbConflicts(0).run();
+        }).rejectsWith(IllegalStateException.class).expectSuccesses(1).expectRejections(2).expectDbConflicts(0).run();
         assertFailureText(report, """
                 VIOLATED in 1 of 1 trials. Error trials: 0.
 
@@ -315,7 +316,7 @@ class PgRaceTest {
     @Test
     void expectedOutcomesAreNotCheckedWhenAnOperationErrored() {
         var report = PgRace.on(UNUSED).race(2, () -> { throw new IllegalStateException("broken"); })
-                .expectRejections(2).run();
+                .rejectsWith(IllegalArgumentException.class).expectRejections(2).run();
         assertEquals(1, report.errorTrials());
         assertTrue(report.trials().getFirst().invariants().isEmpty());
     }
@@ -326,10 +327,14 @@ class PgRaceTest {
         assertThrows(IllegalArgumentException.class, () -> race.expectAtLeastSuccesses(0));
         assertThrows(IllegalArgumentException.class, () -> race.expectRejections(-1));
         assertThrows(IllegalArgumentException.class, () -> race.expectDbConflicts(-1));
-        race.expectSuccesses(1).expectRejections(2);
-        assertThrows(IllegalStateException.class, race::run);
-        race.expectRejections(1).expectAtLeastSuccesses(1);
-        assertThrows(IllegalStateException.class, race::run);
+        race.expectSuccesses(1).expectRejections(1);
+        assertInvalid(race, "Declare the expected rejection types with rejectsWith");
+        race.rejectsWith(IllegalStateException.class).expectRejections(2);
+        assertInvalid(race, "Expected outcomes cannot exceed the worker count");
+        race.expectRejections(0).expectDbConflicts(0);
+        assertInvalid(race, "Expected successes, rejections and conflicts must add up to the worker count");
+        race.expectAtLeastSuccesses(1);
+        assertInvalid(race, "Use either expectSuccesses or expectAtLeastSuccesses, not both");
     }
 
     @Test
@@ -369,10 +374,116 @@ class PgRaceTest {
                 "Pool capacity check failed: got 0 of 2 connections at once (timed out after PT0.2S)"));
     }
 
+    @Test
+    void poolCheckReturnsHeldConnectionsAndStopsBorrowingAfterATimeout() throws InterruptedException {
+        var pool = new FakePool(3);
+        var borrows = new AtomicInteger();
+        var release = new CountDownLatch(1);
+        var lateBorrowEnded = new CountDownLatch(1);
+        var source = proxy(DataSource.class, (p, method, args) -> {
+            if (borrows.incrementAndGet() == 2) {
+                // Model a pool that does not honor interruption.
+                boolean waiting = true;
+                while (waiting) {
+                    try {
+                        release.await();
+                        waiting = false;
+                    } catch (InterruptedException ignored) {
+                        // Keep waiting.
+                    }
+                }
+                pool.onClose = lateBorrowEnded::countDown;
+            }
+            return pool.source.getConnection();
+        });
+        try {
+            var failure = assertThrows(RaceAbortedError.class, () -> PgRace.on(source).race(3, () -> {})
+                    .expectSuccesses(3).checkPoolCapacity().trialTimeout(Duration.ofSeconds(1)).run());
+            assertTrue(failure.getMessage().contains("got 1 of 3 connections at once (timed out after PT1S)"));
+            assertEquals(0, pool.open.get(), "The first connection must be returned while the second is still blocked");
+        } finally {
+            release.countDown();
+        }
+        assertTrue(lateBorrowEnded.await(5, TimeUnit.SECONDS));
+        assertEquals(0, pool.open.get());
+        assertEquals(2, borrows.get());
+    }
+
+    @Test
+    void poolCheckAbortsWhenAConnectionCannotBeReturnedAndStillReturnsTheOthers() {
+        var pool = new FakePool(3);
+        var calls = new AtomicInteger();
+        pool.onClose = () -> {
+            if (pool.open.get() == 2) {
+                throw new IllegalStateException("close failed");
+            }
+        };
+        var failure = assertThrows(RaceAbortedError.class, () -> PgRace.on(pool.source)
+                .race(3, calls::incrementAndGet).expectSuccesses(3).checkPoolCapacity().run());
+        assertTrue(failure.getMessage().startsWith("Pool capacity check failed: got 3 of 3 connections at once "
+                + "(java.lang.IllegalStateException: close failed); run aborted"), failure::getMessage);
+        assertEquals(0, calls.get());
+        assertEquals(0, pool.open.get());
+    }
+
+    @Test
+    void invariantRestoresAutoCommitAfterRollback() {
+        for (boolean autoCommit : new boolean[] { true, false }) {
+            var calls = new ArrayList<String>();
+            var report = PgRace.on(invariantSource(calls, autoCommit, false)).race(2, () -> {})
+                    .invariant("rule", "query").run();
+            assertEquals(InvariantStatus.ERROR, report.trials().getFirst().invariants().getFirst().status());
+            assertEquals(List.of("setAutoCommit false", "SET TRANSACTION READ ONLY", "query", "rollback",
+                    "setAutoCommit " + autoCommit, "close"), calls);
+        }
+    }
+
+    @Test
+    void invariantReportsBothQueryAndCleanupFailures() {
+        var report = PgRace.on(invariantSource(new ArrayList<>(), true, true)).race(2, () -> {})
+                .invariant("rule", "query").run();
+        assertEquals("java.sql.SQLException: query failed; cleanup also failed: java.sql.SQLException: rollback failed",
+                report.trials().getFirst().invariants().getFirst().detail());
+    }
+
+    private static DataSource invariantSource(List<String> calls, boolean autoCommit, boolean rollbackFails) {
+        var statement = proxy(Statement.class, (p, method, args) -> {
+            if (method.getName().equals("close")) {
+                return null;
+            }
+            calls.add((String) args[0]);
+            if (method.getName().equals("executeQuery")) {
+                throw new SQLException("query failed");
+            }
+            return false;
+        });
+        var connection = proxy(Connection.class, (p, method, args) -> switch (method.getName()) {
+            case "getAutoCommit" -> autoCommit;
+            case "createStatement" -> statement;
+            case "setAutoCommit" -> calls.add("setAutoCommit " + args[0]) ? null : null;
+            case "rollback" -> {
+                calls.add("rollback");
+                if (rollbackFails) {
+                    throw new SQLException("rollback failed");
+                }
+                yield null;
+            }
+            case "close" -> calls.add("close") ? null : null;
+            default -> throw new AssertionError(method.getName());
+        });
+        return proxy(DataSource.class, (p, method, args) -> connection);
+    }
+
+    private static void assertInvalid(PgRace race, String message) {
+        assertEquals(message, assertThrows(IllegalStateException.class, race::run).getMessage());
+    }
+
     private static final class FakePool {
         final AtomicInteger open = new AtomicInteger();
         final AtomicInteger peak = new AtomicInteger();
+        final AtomicInteger sessions = new AtomicInteger();
         final DataSource source;
+        volatile Runnable onClose = () -> {};
 
         FakePool(int size) {
             source = proxy(DataSource.class, (p, method, args) -> {
@@ -380,10 +491,28 @@ class PgRaceTest {
                     throw new SQLException("pool exhausted");
                 }
                 peak.accumulateAndGet(open.incrementAndGet(), Math::max);
-                return proxy(Connection.class, (c, call, values) -> {
-                    assertEquals("close", call.getName());
-                    open.decrementAndGet();
-                    return null;
+                int session = sessions.incrementAndGet();
+                var rows = proxy(ResultSet.class, (r, call, values) -> switch (call.getName()) {
+                    case "next" -> true;
+                    case "getInt" -> session;
+                    case "close" -> null;
+                    default -> throw new AssertionError(call.getName());
+                });
+                var statement = proxy(Statement.class, (s, call, values) -> switch (call.getName()) {
+                    case "executeQuery" -> rows;
+                    case "close" -> null;
+                    default -> throw new AssertionError(call.getName());
+                });
+                return proxy(Connection.class, (c, call, values) -> switch (call.getName()) {
+                    case "getAutoCommit" -> true;
+                    case "setAutoCommit", "rollback" -> null;
+                    case "createStatement" -> statement;
+                    case "close" -> {
+                        open.decrementAndGet();
+                        onClose.run();
+                        yield null;
+                    }
+                    default -> throw new AssertionError(call.getName());
                 });
             });
         }

@@ -203,7 +203,7 @@ public final class RaceReport {
         long mixed = trials.stream().filter(trial -> trial.status() == TrialStatus.ERROR && trial.invariants().stream()
                 .anyMatch(invariant -> invariant.status() == InvariantStatus.FAIL)).count();
         if (mixed != 0) {
-            text.append("\nError trials that also failed an invariant: ").append(mixed).append('.');
+            text.append("\nError trials that also failed a check: ").append(mixed).append('.');
         }
         var first = firstFailingTrial().orElseThrow();
         return text.append("\n\nFirst failing trial: ").append(first.number()).append(first.describeDetails())

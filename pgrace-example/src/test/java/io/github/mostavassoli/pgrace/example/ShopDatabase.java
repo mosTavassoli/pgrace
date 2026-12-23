@@ -20,13 +20,17 @@ final class ShopDatabase {
     }
 
     static HikariDataSource pool(PostgreSQLContainer postgres) {
+        return new HikariDataSource(config(postgres, POOL_SIZE));
+    }
+
+    static HikariConfig config(PostgreSQLContainer postgres, int size) {
         var config = new HikariConfig();
         config.setJdbcUrl(postgres.getJdbcUrl());
         config.setUsername(postgres.getUsername());
         config.setPassword(postgres.getPassword());
-        config.setMaximumPoolSize(POOL_SIZE);
+        config.setMaximumPoolSize(size);
         config.setTransactionIsolation(ISOLATION);
-        return new HikariDataSource(config);
+        return config;
     }
 
     static void createSchema(HikariDataSource pool) throws SQLException {

@@ -21,11 +21,11 @@ public final class RaceReport {
         ERROR
     }
 
-    /** The result of one invariant query. */
+    /** The result of one invariant query or expected outcome count. */
     public enum InvariantStatus {
-        /** The query returned true. */
+        /** The query returned true, or the count matched. */
         PASS,
-        /** The query returned false. */
+        /** The query returned false, or the count did not match. */
         FAIL,
         /** The query failed or did not return the required boolean result. */
         ERROR
@@ -42,7 +42,7 @@ public final class RaceReport {
     }
 
     /**
-     * The evidence for one invariant.
+     * The evidence for one invariant or expected outcome count.
      * @param name the invariant label
      * @param status the result of the query
      * @param detail an explanation when the invariant could not be evaluated, otherwise empty
@@ -52,8 +52,8 @@ public final class RaceReport {
     /**
      * The evidence for one completed trial.
      * @param number the trial number, starting at one
-     * @param counts the operation counts by outcome
-     * @param invariants the invariant results in declaration order
+     * @param counts the operation counts by outcome; a missing outcome counts as zero
+     * @param invariants results of expected outcome counts, if any, then invariants in declaration order
      * @param expectedSuccesses the expected count, or {@code null} if none was specified
      * @param firstOperationFailure the first unexpected operation failure, or {@code null}
      */
@@ -62,7 +62,11 @@ public final class RaceReport {
                               Throwable firstOperationFailure) {
         /** Creates a trial result with copies of its counts and invariant results. */
         public TrialResult {
-            counts = Collections.unmodifiableMap(new EnumMap<>(counts));
+            var complete = new EnumMap<Outcome, Integer>(Outcome.class);
+            for (var outcome : Outcome.values()) {
+                complete.put(outcome, counts.getOrDefault(outcome, 0));
+            }
+            counts = Collections.unmodifiableMap(complete);
             invariants = List.copyOf(invariants);
         }
 
@@ -139,9 +143,12 @@ public final class RaceReport {
     }
 
     private final List<TrialResult> trials;
+    private final int checkedConnections;
 
-    RaceReport(List<TrialResult> trials) {
+    /** @param checkedConnections connections held at once by the pool check, or zero if it was not requested */
+    RaceReport(List<TrialResult> trials, int checkedConnections) {
         this.trials = List.copyOf(trials);
+        this.checkedConnections = checkedConnections;
     }
 
     /** {@return the completed trials, in order} */
@@ -157,6 +164,11 @@ public final class RaceReport {
     /** {@return how many trials had an operation or invariant evaluation error} */
     public long errorTrials() {
         return trials.stream().filter(trial -> trial.status() == TrialStatus.ERROR).count();
+    }
+
+    /** {@return the number of operations with this outcome, over all completed trials} */
+    private long total(Outcome outcome) {
+        return trials.stream().mapToLong(trial -> trial.counts().get(outcome)).sum();
     }
 
     /** {@return the first trial with a violation or error, if any} */
@@ -178,11 +190,37 @@ public final class RaceReport {
     public String toString() {
         long violations = violatedTrials();
         long errors = errorTrials();
+        if (trials.isEmpty()) {
+            return "No trials completed.";
+        }
         if (violations == 0 && errors == 0) {
-            return "No violation seen in " + trials.size() + " trials. This is not proof that none can happen.";
+            return "No violation seen in " + trials.size() + " trials. This is not proof that none can happen."
+                    + describePass();
+        }
+        var text = new StringBuilder(violations == 0
+                ? "ERROR in " + errors + " of " + trials.size() + " trials. Violated trials: 0."
+                : "VIOLATED in " + violations + " of " + trials.size() + " trials. Error trials: " + errors + ".");
+        long mixed = trials.stream().filter(trial -> trial.status() == TrialStatus.ERROR && trial.invariants().stream()
+                .anyMatch(invariant -> invariant.status() == InvariantStatus.FAIL)).count();
+        if (mixed != 0) {
+            text.append("\nError trials that also failed an invariant: ").append(mixed).append('.');
         }
         var first = firstFailingTrial().orElseThrow();
-        return "VIOLATED in " + violations + " of " + trials.size() + " trials. Error trials: " + errors
-                + ".\n\nFirst failing trial: " + first.number() + first.describeDetails();
+        return text.append("\n\nFirst failing trial: ").append(first.number()).append(first.describeDetails())
+                .toString();
+    }
+
+    private String describePass() {
+        var text = new StringBuilder("\n  Totals: ").append(total(Outcome.SUCCESS)).append(" successful, ")
+                .append(total(Outcome.REJECTED)).append(" rejected, ")
+                .append(total(Outcome.DB_CONFLICT)).append(" DB conflicts.");
+        long idle = trials.stream().filter(trial -> trial.counts().get(Outcome.SUCCESS) == 0).count();
+        if (idle != 0) {
+            text.append("\n  Trials where no operation succeeded: ").append(idle).append('.');
+        }
+        return text.append(checkedConnections == 0
+                ? "\n  Pool capacity: not checked. A pool smaller than the worker count can hide a race."
+                : "\n  Pool capacity: " + checkedConnections + " connections held at once before the first trial.")
+                .toString();
     }
 }

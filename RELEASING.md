@@ -42,11 +42,15 @@ or without the owner's approval.
 
 ## Release after approval
 
+In the steps below, replace `X.Y.Z` with the version being released.
+
 1. Use Java 21, Maven 3.9.x, and a running Docker engine. Set the project
-   version to `0.1.0` in `pom.xml`, `pgrace/pom.xml`, and
+   version to `X.Y.Z` in `pom.xml`, `pgrace/pom.xml`, and
    `pgrace-spring-example/pom.xml`. Update the `pgrace-parent` version in
    `pgrace-example/pom.xml` to match. Do not change the Spring Boot parent
-   version. Run `mvn verify` and commit the release version.
+   version. Add the release notes to `CHANGELOG.md`. Run
+   `mvn verify`, commit the release version, and merge it. Release from that
+   merged commit with a clean working tree.
 2. From the repository root, release only the library (this keeps the root and
    both examples out of the release build entirely):
 
@@ -64,12 +68,12 @@ or without the owner's approval.
    checksums, uploads the bundle, and waits for validation. It does not publish.
 3. Open [Deployments](https://central.sonatype.com/publishing/deployments).
    Check that the validated deployment contains only
-   `io.github.mostavassoli:pgrace:0.1.0`, then click **Publish**. Wait until it
+   `io.github.mostavassoli:pgrace:X.Y.Z`, then click **Publish**. Wait until it
    shows **Published**.
-4. Tag the release commit with `git tag -a v0.1.0 -m "Release 0.1.0"` and push
-   it: `git push origin v0.1.0`. Update the README install section to use
-   version `0.1.0` from Maven Central (no clone, no `mavenLocal()`).
-5. Set the same four versions to `0.1.1-SNAPSHOT` and commit the change.
+4. Tag the release commit with `git tag -a vX.Y.Z -m "Release X.Y.Z"` and push
+   it: `git push origin vX.Y.Z`. Update the README install section to use
+   version `X.Y.Z` from Maven Central (no clone, no `mavenLocal()`).
+5. Set the same four versions to the next `-SNAPSHOT` version and commit the change.
 
 `keyserver.ubuntu.com` is enough for Central. `keys.openpgp.org` may not list a
 key whose only email is a GitHub noreply address, because it cannot verify it.

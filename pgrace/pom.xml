@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.mostavassoli</groupId>
   <artifactId>pgrace</artifactId>
-  <version>0.1.1-SNAPSHOT</version>
+  <version>0.2.0</version>
   <name>pgrace</name>
   <description>Race real Java operations against PostgreSQL and check committed data for business rule violations.</description>
   <url>https://github.com/mosTavassoli/pgrace</url>

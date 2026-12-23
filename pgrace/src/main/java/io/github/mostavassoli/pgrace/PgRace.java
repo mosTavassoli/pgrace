@@ -110,6 +110,7 @@ public final class PgRace {
     /**
      * Sets the exact number of declared business rejections expected per trial.
      * Reported like an invariant. Not checked in a trial where an operation errored.
+     * A positive count needs {@link #rejectsWith}; otherwise {@link #run} throws {@link IllegalStateException}.
      * @param count expected number of operations that throw a type declared in {@link #rejectsWith}
      * @return this builder
      */
@@ -138,7 +139,8 @@ public final class PgRace {
     /**
      * Checks, once before the first trial, that the data source can give each worker its own PostgreSQL session at the
      * same time. A smaller pool can serialize the operations and hide a race. If the check fails, the run is aborted.
-     * The check has the same time limit as a trial.
+     * The check has the same time limit as a trial. After a timeout, pgrace waits up to one more second for the held
+     * connections to be returned. A blocked JDBC call can outlive that.
      *
      * <p>This only helps if the operations use the same data source. It cannot tell how many connections each
      * operation needs, and a passing check does not prove that any SQL overlapped.
@@ -206,6 +208,7 @@ public final class PgRace {
     /**
      * Runs the configured trials.
      * @return the completed trial results
+     * @throws IllegalStateException if the configuration is incomplete or its expected outcomes are impossible
      * @throws RaceAbortedError if the pool check fails or a trial cannot finish
      */
     public RaceReport run() {
@@ -229,8 +232,8 @@ public final class PgRace {
         if (expected > workers) {
             throw new IllegalStateException("Expected outcomes cannot exceed the worker count");
         }
-        if (expectedSuccesses != null && expectedRejections != null && expectedConflicts != null
-                && expected != workers) {
+        boolean rejectionsKnown = expectedRejections != null || rejections.isEmpty(); // None declared means zero.
+        if (expectedSuccesses != null && rejectionsKnown && expectedConflicts != null && expected != workers) {
             throw new IllegalStateException("Expected successes, rejections and conflicts must add up to the worker count");
         }
         if (expectedRejections != null && expectedRejections > 0 && rejections.isEmpty()) {
@@ -268,12 +271,7 @@ public final class PgRace {
     }
 
     private RaceAbortedError abandonPoolCheck(PoolCheck check, FutureTask<Void> task, String reason, Exception cause) {
-        task.cancel(true);
-        try {
-            check.release();
-        } catch (Exception cleanup) {
-            cause.addSuppressed(cleanup);
-        }
+        check.abandon(() -> task.cancel(true), cause);
         return poolFailure(check.held(), reason, cause);
     }
 
@@ -427,11 +425,7 @@ public final class PgRace {
             try {
                 result = queryReadOnly(connection, invariant);
             } catch (Throwable failure) {
-                try {
-                    endTransaction(connection, autoCommit);
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
+                cleanUp(failure, () -> endTransaction(connection, autoCommit));
                 throw failure;
             }
             endTransaction(connection, autoCommit);
@@ -451,6 +445,17 @@ public final class PgRace {
             statement.execute("SET TRANSACTION READ ONLY");
             try (var rows = statement.executeQuery(invariant.sql())) {
                 return readInvariant(invariant.name(), rows);
+            }
+        }
+    }
+
+    /** Runs a cleanup step after a failure, without letting a second failure replace the first. */
+    static void cleanUp(Throwable failure, ThrowingRunnable step) {
+        try {
+            step.run();
+        } catch (Throwable problem) {
+            if (problem != failure) {
+                failure.addSuppressed(problem);
             }
         }
     }

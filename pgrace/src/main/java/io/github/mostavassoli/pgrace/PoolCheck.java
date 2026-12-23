@@ -2,6 +2,7 @@ package io.github.mostavassoli.pgrace;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -11,6 +12,8 @@ import javax.sql.DataSource;
 
 /** Holds one PostgreSQL session per worker at the same time, then returns them all. */
 final class PoolCheck implements Callable<Void> {
+    private static final Duration CLEANUP_WAIT = Duration.ofSeconds(1);
+
     private record Lease(Connection connection, boolean autoCommit) {
         void giveBack() throws SQLException {
             try (connection) {
@@ -24,7 +27,7 @@ final class PoolCheck implements Callable<Void> {
     private final int wanted;
     private final List<Lease> leases = new ArrayList<>();
     private final Set<Integer> sessions = new HashSet<>();
-    private boolean released;
+    private boolean ended;
 
     PoolCheck(DataSource dataSource, int wanted) {
         this.dataSource = dataSource;
@@ -33,62 +36,75 @@ final class PoolCheck implements Callable<Void> {
 
     @Override
     public Void call() throws Exception {
+        Throwable failure = null;
         try {
-            for (int i = 0; i < wanted && !isReleased(); i++) {
+            for (int i = 0; i < wanted && !hasEnded(); i++) {
                 hold(dataSource.getConnection());
             }
-        } catch (Throwable failure) {
-            try {
-                release();
-            } catch (Exception cleanup) {
-                failure.addSuppressed(cleanup);
-            }
-            throw failure;
+        } catch (Throwable problem) {
+            failure = problem;
         }
-        release();
+        failure = giveBack(end(), failure);
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure != null) {
+            throw (Exception) failure;
+        }
         return null;
     }
 
-    /** Runs a query in an open transaction, because a lazy proxy or external pooler may not use a session before. */
-    private void hold(Connection connection) throws SQLException {
-        Lease lease;
-        int session;
+    private void hold(Connection connection) throws Exception {
+        if (hasEnded()) {
+            connection.close();
+            return;
+        }
+        if (isHeld(connection)) {
+            throw shared(); // The first lease returns it.
+        }
+        Lease lease = null;
+        boolean kept = false;
         try {
             lease = new Lease(connection, connection.getAutoCommit());
-            connection.setAutoCommit(false);
-            try (var statement = connection.createStatement();
-                 var rows = statement.executeQuery("SELECT pg_backend_pid()")) {
-                rows.next();
-                session = rows.getInt(1);
+            int session = openSession(connection);
+            synchronized (this) {
+                if (!ended) {
+                    if (!sessions.add(session)) {
+                        throw shared();
+                    }
+                    leases.add(lease);
+                    kept = true;
+                }
             }
         } catch (Throwable failure) {
-            try {
-                connection.close();
-            } catch (SQLException cleanup) {
-                failure.addSuppressed(cleanup);
-            }
+            PgRace.cleanUp(failure, lease == null ? connection::close : lease::giveBack);
             throw failure;
         }
-        boolean shared;
-        synchronized (this) {
-            if (!released) {
-                leases.add(lease);
-                shared = !sessions.add(session);
-                lease = null;
-            } else {
-                shared = false;
-            }
-        }
-        if (lease != null) {
-            lease.giveBack(); // The check was abandoned while this connection was being borrowed.
-        }
-        if (shared) {
-            throw new SQLException("two connections share one PostgreSQL session");
+        if (!kept) {
+            lease.giveBack();
         }
     }
 
-    private synchronized boolean isReleased() {
-        return released;
+    /** Queries in an open transaction, because a lazy proxy or external pooler may not use a session before that. */
+    private static int openSession(Connection connection) throws SQLException {
+        connection.setAutoCommit(false);
+        try (var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT pg_backend_pid()")) {
+            rows.next();
+            return rows.getInt(1);
+        }
+    }
+
+    private static SQLException shared() {
+        return new SQLException("two connections share one PostgreSQL session");
+    }
+
+    private synchronized boolean isHeld(Connection connection) {
+        return leases.stream().anyMatch(lease -> lease.connection() == connection);
+    }
+
+    private synchronized boolean hasEnded() {
+        return ended;
     }
 
     /** {@return how many separate sessions were held at once} */
@@ -96,28 +112,49 @@ final class PoolCheck implements Callable<Void> {
         return sessions.size();
     }
 
-    /** Returns every held connection and stops further borrowing. A borrow in progress is returned when it ends. */
-    void release() throws Exception {
-        List<Lease> held;
-        synchronized (this) {
-            released = true;
-            held = List.copyOf(leases);
-            leases.clear();
-        }
-        Exception failure = null;
+    /** Stops further borrowing and hands over the held connections, so only one thread returns each of them. */
+    private synchronized List<Lease> end() {
+        ended = true;
+        var held = List.copyOf(leases);
+        leases.clear();
+        return held;
+    }
+
+    private static Throwable giveBack(List<Lease> held, Throwable failure) {
         for (var lease : held.reversed()) {
+            if (failure != null) {
+                PgRace.cleanUp(failure, lease::giveBack);
+                continue;
+            }
             try {
                 lease.giveBack();
-            } catch (Exception problem) {
-                if (failure == null) {
-                    failure = problem;
-                } else if (failure != problem) {
-                    failure.addSuppressed(problem);
-                }
+            } catch (Throwable problem) {
+                failure = problem;
             }
         }
-        if (failure != null) {
-            throw failure;
+        return failure;
+    }
+
+    /**
+     * Ends the check while a borrow may still be blocked. Held connections are returned on another thread, because
+     * returning one can block too. The caller waits for that only briefly. A late borrow is closed when it arrives.
+     * @param interruptChecker interrupts the checking thread; called after the check is marked as ended
+     * @param reason gets failures from returning the held connections, if they finish in time
+     */
+    void abandon(Runnable interruptChecker, Throwable reason) {
+        var held = end();
+        interruptChecker.run();
+        var failures = new Throwable[1];
+        var cleanup = Thread.ofPlatform().daemon().name("pgrace-pool-cleanup")
+                .start(() -> failures[0] = giveBack(held, null));
+        try {
+            if (!cleanup.join(CLEANUP_WAIT)) {
+                reason.addSuppressed(new IllegalStateException("Connections are still being returned"));
+            } else if (failures[0] != null) {
+                reason.addSuppressed(failures[0]);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }

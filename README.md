@@ -135,7 +135,7 @@ PgRace.on(dataSource)
 ```
 
 - `checkPoolCapacity()` holds one PostgreSQL session per worker at the same time, once, before the first trial. With a pool of 1, the naive shop passes every trial because the operations run one after another. The check aborts that run instead. It only helps if your operations use the same `DataSource`, and it does not prove that any SQL overlapped.
-- `expectRejections` and `expectDbConflicts` fail the trial if the count differs. `expectAtLeastSuccesses` fails it if fewer operations succeed. They are not checked in a trial where an operation errored.
+- `expectRejections` and `expectDbConflicts` fail the trial if the count differs. `expectAtLeastSuccesses` fails it if fewer operations succeed. They are not checked in a trial where an operation errored. `run()` rejects impossible combinations before touching the database, including a positive `expectRejections` without `rejectsWith`.
 - A passing report shows outcome totals, how many trials had no success (if any), and whether pool capacity was checked. Print the report to see them; `assertNoViolations()` is silent on a pass.
 - A run with errors and no violations now starts with `ERROR`, not `VIOLATED in 0`.
 - **Behavior change:** invariants run in a read-only transaction that is rolled back. An invariant that writes, or uses `SELECT ... FOR UPDATE`, is now an error. This guards against mistakes, not hostile SQL: a statement such as `COMMIT` inside the invariant can still escape it. The `DataSource` must return a separate connection each time, not one shared connection.

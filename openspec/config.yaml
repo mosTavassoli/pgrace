@@ -1,0 +1,11 @@
+schema: spec-driven
+
+context: |
+  One change per pull request, archived in that pull request before it is merged.
+  Record the pull request number as x-pr in the change's .openspec.yaml.
+  Claims must match the evidence, including limits and null results.
+  Say so when an artifact was written after the code.
+
+rules:
+  design:
+    - Record rejected ideas and why, and what reviews found.

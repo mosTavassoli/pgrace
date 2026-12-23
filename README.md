@@ -140,6 +140,8 @@ PgRace.on(dataSource)
 - A run with errors and no violations now starts with `ERROR`, not `VIOLATED in 0`.
 - **Behavior change:** invariants run in a read-only transaction that is rolled back. An invariant that writes, or uses `SELECT ... FOR UPDATE`, is now an error. This guards against mistakes, not hostile SQL: a statement such as `COMMIT` inside the invariant can still escape it. The `DataSource` must return a separate connection each time, not one shared connection.
 
+The reasons, rejected ideas and review findings are in [`openspec/`](openspec/README.md).
+
 ## Measurement results
 
 Each run used 20 operations per trial and 100 trials per shop.

@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.github.mostavassoli</groupId>
     <artifactId>pgrace-parent</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1-SNAPSHOT</version>
   </parent>
   <artifactId>pgrace-example</artifactId>
   <properties>

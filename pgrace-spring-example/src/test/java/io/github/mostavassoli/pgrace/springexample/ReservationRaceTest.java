@@ -89,6 +89,7 @@ class ReservationRaceTest {
                 .rejectsWith(SoldOutException.class)
                 .invariant("stock is 0", "SELECT stock = 0 FROM item WHERE id = 1")
                 .invariant("exactly one reservation", "SELECT count(*) = 1 FROM reservation")
+                .checkPoolCapacity()
                 .trials(20)
                 .run();
     }

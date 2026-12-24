@@ -62,7 +62,11 @@ In the steps below, replace `X.Y.Z` with the version being released.
 
    On Windows, unlock the key in the same session first, then run the deploy
    within a few minutes: `"test" | gpg --clearsign` opens the GPG passphrase
-   window, and gpg-agent caches the passphrase. (For 0.1.0, passing the
+   window, and gpg-agent caches the passphrase for about 10 minutes. Check it
+   with `"test" | gpg --batch --pinentry-mode error --clearsign`, which must
+   print a signature without opening a window. If a deploy still hangs at
+   signing, stop Maven and also end the leftover `gpg.exe` process. It keeps a
+   file in `pgrace/target` locked, and the next `clean` fails. (For 0.1.0, passing the
    passphrase through `MAVEN_GPG_PASSPHRASE` left gpg waiting at "signing";
    unlocking the key first worked.) The Central plugin generates the
    checksums, uploads the bundle, and waits for validation. It does not publish.

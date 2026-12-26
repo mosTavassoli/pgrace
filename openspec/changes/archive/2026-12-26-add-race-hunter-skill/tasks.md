@@ -15,4 +15,4 @@
 
 - [x] 3.1 `mvn verify` passes on Windows: 52 tests passed, 1 opt-in demo skipped
 - [x] 3.2 Independent review of the wording and the limits by a new Claude session; its six corrections were made. GPT-6.3 Astra then reviewed the public text only; four of its five edits were made as written, and the slogan stays once in the main README
-- [ ] 3.3 Mostafa reads the pull request before it is merged
+- [x] 3.3 Pull request 6 merged by Mostafa; this change was archived afterwards, not in the same pull request

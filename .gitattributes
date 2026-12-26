@@ -1,2 +1,5 @@
 # Keep downloaded Linux measurement artifacts byte-identical on Windows.
 results/detection-*-linux.md -text
+
+# Keep the skill byte-identical to the version that was tested.
+skills/race-hunter/SKILL.md text eol=lf

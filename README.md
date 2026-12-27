@@ -5,7 +5,7 @@
 
 **Does your code still follow its rules when two requests arrive together?** pgrace races real Java operations against PostgreSQL and checks whether the committed data breaks your business rules.
 
-We randomly selected five of 19 open-source applications. In each, a second AI session reproduced at least one race locally using pgrace. No maintainer has confirmed these findings yet. [See the results and their limits](#tried-on-real-projects), or [try it on your project](skills/race-hunter/README.md).
+We randomly selected five of 19 open-source applications. In each, a second AI session reproduced at least one race locally using pgrace. One maintainer has accepted a finding, committed a fix and published a security advisory; the fix is not in a release yet. [See the results and their limits](#tried-on-real-projects), or [try it on your project](skills/race-hunter/README.md).
 
 The classic bug: code reads the stock, checks it, then writes `stock - 1`. Run one request at a time and it is correct. Run 20 at once and several can read stock 1, all succeed, and all write 0. You end up with many reservations and stock 0, so a check on stock alone passes. pgrace checks the committed data instead: exactly one success, exactly one reservation, stock 0.
 
@@ -164,7 +164,7 @@ randomly selecting five of 19 open-source applications.
 
 Finding the suspicious code was the AI's work. pgrace ran the operations together and checked the committed rows.
 
-These are local results. No maintainer has confirmed them yet, and they do not show how often the bugs happen in real use. The project
+These are local results, and they do not show how often the bugs happen in real use. One maintainer has accepted a finding, committed a fix and published a security advisory. The fix is not in a release yet, and the other findings are not confirmed. The project
 names stay private until the maintainers agree or a fix is released. For one project, we changed who does the second check after seeing its first result; without that
 project it is 4 of 4. Some findings need a non-default setting, some tests called the project's classes directly, and two rules can also be
 broken without a race in another way.

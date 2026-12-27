@@ -18,6 +18,12 @@ imports or container setup, and the linked example did not compile on Spring Boo
 - **Better error messages in the same change.** They need code and a release.
 - **Only the one-trial test.** It found the bug in all 8 runs of this example, but other races are harder to hit. The test to copy uses 20 trials.
 
+## Review
+
+GPT-6.3 Astra reviewed the text on December 27: "publish after fixes". The README now says first what pgrace is and links to the next step,
+the test to copy checks the pool, and it says what to change and what counts as a success. The advice to declare a wrapper exception was too
+broad. Not taken over: removing the 5 of 5 line from the introduction, and removing the slogan on the results page.
+
 ## Capabilities
 
 ### New Capabilities

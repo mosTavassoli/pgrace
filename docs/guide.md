@@ -16,10 +16,10 @@ pgrace itself only needs the JDK. The Spring test in the README also needs these
 
 | What you see | Likely reason |
 |---|---|
-| `Pool capacity check failed: got 19 of 20 connections` | Often `@Transactional` on the test: its transaction holds one connection. Remove it. |
+| `Pool capacity check failed: got 19 of 20 connections` | Something already holds one connection, often `@Transactional` on the test. Remove it, and check the pool size. |
 | `Pool capacity check failed: got 10 of 20 connections` | The pool is smaller than the number of workers. Hikari's default is 10. Set `spring.datasource.hikari.maximum-pool-size`, or use fewer workers. |
 | `Trial 1 timed out` | The test may hold a lock that the reset or the workers wait for. Again, check for `@Transactional` on the test. |
-| `ERROR` with your own "sold out" exception | Declare it with `rejectsWith(...)`. If a framework wraps it, declare the wrapper. |
+| `ERROR` with your own "sold out" exception | Declare it with `rejectsWith(...)`. If a framework wraps it, unwrap that one exception in the operation and rethrow everything else. Declaring a general wrapper can hide other failures. |
 | Violated from trial 2 on, with 0 successful | With more than one trial, `reset` must restore the data before each one. |
 | Passes, but you expected a bug | Add `checkPoolCapacity()`, and read [what pgrace can miss](#what-pgrace-can-miss). |
 
@@ -92,7 +92,7 @@ report.assertNoViolations();
 - Use a disposable database. If you supply reset SQL, it is committed on a separate connection before each trial. Multiple statements are allowed. Leave transaction control to pgrace.
 - Every worker reaches the start gate before release. Borrow connections inside the operation, after release. Use a pool with at least as many connections as workers; a smaller pool can serialize the race. Add `checkPoolCapacity()` to abort the run in that case.
 - Each operation owns its transaction and returns or throws only after commit or rollback. In Spring, do not put `@Transactional` on the test class or method. The transaction is bound to the test thread, not the workers, and uncommitted setup may be invisible to them.
-- An operation either succeeds, throws a declared business rejection, hits a database conflict (`40P01` or `40001` anywhere in its cause chain), or errors. Conflicts take precedence. `rejectsWith` matches only the top-level exception, not its causes. Spring and other frameworks may wrap your exception; declare the wrapper or unwrap it in the operation.
+- An operation either succeeds, throws a declared business rejection, hits a database conflict (`40P01` or `40001` anywhere in its cause chain), or errors. Conflicts take precedence. `rejectsWith` matches only the top-level exception, not its causes. Spring and other frameworks may wrap your exception; unwrap it in the operation, or declare the wrapper if it is specific enough.
 - After all workers finish, each invariant runs on a fresh connection. Use a read-only query that returns one row with one non-null SQL boolean. `false` or a success-count mismatch is a violation unless the trial also had an error. Unexpected operation exceptions, SQL errors, and malformed results are errors. The report counts violated trials and error trials separately. `assertNoViolations()` fails on either.
 - The default is one trial with a 30-second timeout. Set `trialTimeout(Duration)` to change it. An abort throws `RaceAbortedError`, an `AssertionError` with the completed trials in `partialReport()`. On timeout, pgrace requests interruption but cannot force operations to stop. It never starts another trial after a timeout; do not reuse that test data until the operations have stopped.
 

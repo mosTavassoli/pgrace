@@ -3,7 +3,11 @@
 [![CI](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mosTavassoli/pgrace/actions/workflows/ci.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.mostavassoli/pgrace)](https://central.sonatype.com/artifact/io.github.mostavassoli/pgrace)
 
-**What happens when 10 customers buy your last item at the same moment?** pgrace runs your real Java code 10 times at once on a PostgreSQL test database and tells you if too many succeed.
+**What happens when 10 customers buy your last item at the same moment?**
+
+pgrace is a Java 21 test library. It runs your code many times at once against a PostgreSQL test database and checks whether too many calls succeed or the saved data breaks your rules.
+
+**[Run the demo](#see-it-yourself)** or **[test your own code](#use-it-in-your-app)**
 
 An AI using pgrace reproduced races in 5 of 5 randomly selected open-source apps. [See the results and their limits](#tried-on-real-projects).
 
@@ -47,7 +51,7 @@ First failing trial: 1
   Errors: 0
 ```
 
-In this run, ten customers bought one item. The number changes from run to run. Fix the code, for example with a lock or an atomic update, and the test passes.
+All ten calls succeeded, but only one should have. The number can change from run to run. Fix the code, for example with a lock or an atomic update, and the test passes.
 
 ## See it yourself
 
@@ -59,11 +63,11 @@ cd pgrace
 mvn -pl pgrace-spring-example -am "-Dtest=ReservationRaceTest#demoNaiveReservationRace" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dpgrace.demo=true" test
 ```
 
-Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, because this demo only prints the report.
+Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, because this demo only prints the report. In rare cases it can finish without seeing the race.
 
 ## Use it in your app
 
-**1. Add pgrace.** It needs Java 21 and brings no other dependencies.
+**1. Add pgrace.** It needs Java 21 and has no runtime dependencies.
 
 ```xml
 <dependency>
@@ -76,7 +80,7 @@ Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, becaus
 
 Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.2.0")`
 
-**2. Copy this test** and change the service, the exception and the expected number. It uses Spring Boot 4 and [Testcontainers](docs/guide.md#test-dependencies).
+**2. Copy this test** and change the reset SQL, the service call, the exception and the expected number. It is for a Spring Boot 4 app that already uses PostgreSQL. Add the [Spring test dependencies](docs/guide.md#test-dependencies) and start Docker.
 
 ```java
 import io.github.mostavassoli.pgrace.PgRace;
@@ -105,6 +109,7 @@ class LastItemRaceTest { // do not put @Transactional here
             .race(10, () -> service.reserve(1))
             .rejectsWith(SoldOutException.class)
             .expectSuccesses(1)
+            .checkPoolCapacity() // stop if there are too few connections for a real race
             .trials(20) // try 20 times, because a race does not show up every time
             .run()
             .assertNoViolations();
@@ -112,7 +117,9 @@ class LastItemRaceTest { // do not put @Transactional here
 }
 ```
 
-The tables and item 1 must already exist, for example from your migrations. Only use a database you can throw away: `reset` changes real rows.
+- The tables and item 1 must already exist, for example from your migrations.
+- Each service call must finish its own transaction. A call that returns normally counts as a success, even if it returns `false`.
+- Only use a database you can throw away: `reset` changes real rows.
 
 **3. Run it.** If something looks wrong, see [common problems](docs/guide.md#common-problems).
 

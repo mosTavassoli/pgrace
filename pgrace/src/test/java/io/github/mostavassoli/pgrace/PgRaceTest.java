@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -84,7 +85,8 @@ class PgRaceTest {
     void successSummaryDoesNotClaimProof() {
         var allStarted = new CountDownLatch(3);
         var report = PgRace.on(UNUSED).race(3, () -> {
-            assertNotEquals("VirtualThreads", Thread.currentThread().getThreadGroup().getName());
+            assertTrue(Thread.currentThread().isDaemon());
+            assertTrue(Thread.currentThread().getName().startsWith("pgrace-worker-"));
             allStarted.countDown();
             assertTrue(allStarted.await(5, TimeUnit.SECONDS));
         }).expectSuccesses(3).trials(2).run();
@@ -182,6 +184,57 @@ class PgRaceTest {
         assertFalse(poolCheckFailure(1, new SQLException("too many clients", "53300")).contains("Hint:"));
     }
 
+    @Test
+    void poolHintIsNotGivenWhenTheQueryIsTheProblem() {
+        var pool = new FakePool(3);
+        var never = new CountDownLatch(1);
+        pool.onQuery = session -> {
+            if (session == 2) {
+                never.await();
+            }
+        };
+        assertFalse(poolCheckFailure(pool.source).contains("Hint:"), "The second query hangs");
+        pool.onQuery = session -> {
+            if (session == 4) {
+                throw new SQLTransientConnectionException("connection lost");
+            }
+        };
+        assertFalse(poolCheckFailure(pool.source).contains("Hint:"), "The second query fails");
+    }
+
+    @Test
+    void poolHintIsGivenWhenABorrowHangs() {
+        var pool = new FakePool(3);
+        var borrows = new AtomicInteger();
+        var source = proxy(DataSource.class, (p, method, args) -> {
+            if (borrows.incrementAndGet() == 2) {
+                new CountDownLatch(1).await();
+            }
+            return pool.source.getConnection();
+        });
+        assertTrue(poolCheckFailure(source).endsWith(Hints.SMALL_POOL));
+    }
+
+    @Test
+    void abortKeepsTheHintsOfItsPartialReport() {
+        var calls = new AtomicInteger();
+        var failure = assertThrows(RaceAbortedError.class, () -> PgRace.on(UNUSED).race(2, () -> {
+            if (calls.getAndIncrement() < 2) {
+                throw new IllegalStateException("sold out");
+            }
+            Thread.sleep(60_000);
+        }).expectSuccesses(1).trials(2).trialTimeout(Duration.ofSeconds(1)).run());
+        assertInstanceOf(TimeoutException.class, failure.getCause());
+        assertTrue(failure.partialReport().toString().endsWith(Hints.REJECTION));
+        assertEquals("Trial 2 timed out after PT1S. Work may still be running; run aborted after 1 of 2 trials completed."
+                + "\n\nPartial report:\n" + failure.partialReport(), failure.getMessage());
+    }
+
+    private static String poolCheckFailure(DataSource source) {
+        return assertThrows(RaceAbortedError.class, () -> PgRace.on(source).race(3, () -> {}).expectSuccesses(3)
+                .checkPoolCapacity().trialTimeout(Duration.ofMillis(500)).run()).getMessage();
+    }
+
     private static String poolCheckFailure(int available, SQLException afterwards) {
         var pool = new FakePool(3);
         var borrows = new AtomicInteger();
@@ -191,8 +244,7 @@ class PgRaceTest {
             }
             return pool.source.getConnection();
         });
-        return assertThrows(RaceAbortedError.class, () -> PgRace.on(source).race(3, () -> {}).expectSuccesses(3)
-                .checkPoolCapacity().run()).getMessage();
+        return poolCheckFailure(source);
     }
 
     @Test
@@ -640,6 +692,10 @@ class PgRaceTest {
         assertEquals(message, assertThrows(IllegalStateException.class, race::run).getMessage());
     }
 
+    private interface SessionStep {
+        void run(int session) throws Exception;
+    }
+
     private static final class FakePool {
         final AtomicInteger open = new AtomicInteger();
         final AtomicInteger peak = new AtomicInteger();
@@ -647,6 +703,7 @@ class PgRaceTest {
         final AtomicInteger queries = new AtomicInteger();
         final DataSource source;
         volatile Runnable onClose = () -> {};
+        volatile SessionStep onQuery = session -> {};
 
         FakePool(int size) {
             source = proxy(DataSource.class, (p, method, args) -> {
@@ -664,6 +721,7 @@ class PgRaceTest {
                 var statement = proxy(Statement.class, (s, call, values) -> switch (call.getName()) {
                     case "executeQuery" -> {
                         queries.incrementAndGet();
+                        onQuery.run(session);
                         yield rows;
                     }
                     case "close" -> null;

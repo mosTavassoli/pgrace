@@ -28,6 +28,7 @@ final class PoolCheck implements Callable<Void> {
     private final List<Lease> leases = new ArrayList<>();
     private final Set<Integer> sessions = new HashSet<>();
     private boolean ended;
+    private volatile boolean borrowing;
 
     PoolCheck(DataSource dataSource, int wanted) {
         this.dataSource = dataSource;
@@ -39,7 +40,10 @@ final class PoolCheck implements Callable<Void> {
         Throwable failure = null;
         try {
             for (int i = 0; i < wanted && !hasEnded(); i++) {
-                hold(dataSource.getConnection());
+                borrowing = true;
+                var connection = dataSource.getConnection();
+                borrowing = false;
+                hold(connection);
             }
         } catch (Throwable problem) {
             failure = problem;
@@ -110,6 +114,11 @@ final class PoolCheck implements Callable<Void> {
     /** {@return how many separate sessions were held at once} */
     synchronized int held() {
         return sessions.size();
+    }
+
+    /** {@return whether the check is waiting for a connection, or failed to get one} */
+    boolean borrowing() {
+        return borrowing;
     }
 
     /** Stops further borrowing and hands over the held connections, so only one thread returns each of them. */

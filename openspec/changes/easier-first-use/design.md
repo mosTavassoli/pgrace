@@ -22,14 +22,16 @@ pool, such a test can work today, and a patch release should not break it.
 |---|---|
 | Spring transaction open, and the pool check failed, a trial timed out, or an operation had an error | `A Spring transaction is open on the test thread. If it comes from @Transactional on the test, remove it: it can hold connections and locks, and the workers cannot see its uncommitted data.` |
 | Pool check got at least one connection but fewer than the workers, because borrowing timed out | `The pool may be too small. Use a larger one (Spring Boot: spring.datasource.hikari.maximum-pool-size) or fewer workers.` |
-| First failing trial has an operation error that is an exception without an `SQLException` in its causes | `If this is an expected business refusal, declare it with rejectsWith(...). If a framework wrapped it, unwrap only that refusal first.` |
+| First failing trial's first operation error is an exception without an `SQLException` in its causes | `If this is an expected business refusal, declare it with rejectsWith(...). If a framework wrapped it, unwrap only that refusal first.` |
 | First failing trial is `VIOLATED`, is not trial 1, and no `reset` is set | `No reset is set. If the trials share data, restore it with reset(...).` |
 
 "Borrowing timed out" means pgrace's own time limit or an `SQLTransientConnectionException`, which Hikari throws. Shared sessions, interruptions
 and failed queries have other causes and get no pool hint.
 
-Hints come after the original text, one per line, in the order of the table. For an aborted run they belong to the abort message, not to the
-partial report. The rejection hint does not print a class name, because that would be wrong for some nested or anonymous classes, and a
+"First operation error" is the one shown in the report. If other workers failed differently, the hint does not speak about them.
+
+Hints come after the original text, one per line, in the order of the table. A partial report has its own hints, like any report. The abort
+message adds its hint only if the partial report does not have it yet. The rejection hint does not print a class name, because that would be wrong for some nested or anonymous classes, and a
 general wrapper should not be declared at all.
 
 ### No warning for a pass without a pool check
@@ -59,3 +61,12 @@ GPT-6.3 Astra reviewed the plan on December 27, before any code. Verdict: "start
 Not taken over: limiting the Spring hint to pool failures and timeouts. In the first-use test, data saved inside the test's transaction led to
 `NoSuchElementException: No value present` in the workers, so operation errors need the hint as well. Also not taken over: adding the pool check to
 the shortest README test, because the test to copy already has it.
+
+Astra then reviewed the code: "merge after fixes".
+
+- A partial report showed the rejection hint although the plan said it had none. The plan was the odd one: a partial report is now treated like any
+  other report.
+- The pool hint also appeared when a query on a borrowed connection hung or failed. It now needs a failed or hanging borrow.
+
+Not taken over: a rejection hint based on errors of other workers. The report shows only the first error, so the hint would seem to be about the
+wrong one. Also not taken over: guarding against a class loader that throws `AssertionError`.

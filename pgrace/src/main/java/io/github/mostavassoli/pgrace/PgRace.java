@@ -249,11 +249,11 @@ public final class PgRace {
         for (int i = 0; i < trials; i++) {
             results.add(runTrial(i + 1, results));
         }
-        return new RaceReport(results, checkPool ? workers : 0, resetSql == null, springTransaction);
+        return report(results);
     }
 
-    private RaceReport partialReport(List<TrialResult> results) {
-        return new RaceReport(results, checkPool ? workers : 0);
+    private RaceReport report(List<TrialResult> results) {
+        return new RaceReport(results, checkPool ? workers : 0, resetSql == null, springTransaction);
     }
 
     private void verifyPoolCapacity() {
@@ -269,18 +269,20 @@ public final class PgRace {
             Thread.currentThread().interrupt();
             throw failure;
         } catch (ExecutionException e) {
-            throw poolFailure(check.held(), e.getCause().toString(), e.getCause());
+            throw poolFailure(check, check.borrowing(), e.getCause().toString(), e.getCause());
         }
     }
 
     private RaceAbortedError abandonPoolCheck(PoolCheck check, FutureTask<Void> task, String reason, Exception cause) {
+        boolean borrowing = check.borrowing(); // Before the interrupt can end the borrow.
         check.abandon(() -> task.cancel(true), cause);
-        return poolFailure(check.held(), reason, cause);
+        return poolFailure(check, borrowing, reason, cause);
     }
 
-    private RaceAbortedError poolFailure(int held, String reason, Throwable cause) {
+    private RaceAbortedError poolFailure(PoolCheck check, boolean borrowing, String reason, Throwable cause) {
+        int held = check.held();
         // Hikari throws SQLTransientConnectionException when no connection becomes free in time.
-        boolean ranOut = held > 0 && held < workers
+        boolean ranOut = borrowing && held > 0 && held < workers
                 && (cause instanceof TimeoutException || cause instanceof SQLTransientConnectionException);
         var hints = (springTransaction ? Hints.SPRING_TRANSACTION : "") + (ranOut ? Hints.SMALL_POOL : "");
         return new RaceAbortedError("Pool capacity check failed: got " + held + " of " + workers
@@ -303,19 +305,21 @@ public final class PgRace {
             trial.cancel(true);
             Thread.currentThread().interrupt();
             throw new RaceAbortedError("Trial " + number + " was interrupted. Work may still be running",
-                    e, partialReport(completed), trials, "");
+                    e, report(completed), trials, "");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof TimeoutException) {
                 throw timeoutFailure(number, e.getCause(), completed);
             }
             throw new RaceAbortedError("Trial " + number + " could not complete: " + e.getCause(),
-                    e.getCause(), partialReport(completed), trials, "");
+                    e.getCause(), report(completed), trials, "");
         }
     }
 
     private RaceAbortedError timeoutFailure(int number, Throwable cause, List<TrialResult> completed) {
+        var partial = report(completed);
+        boolean addHint = springTransaction && !partial.toString().contains(Hints.SPRING_TRANSACTION);
         return new RaceAbortedError("Trial " + number + " timed out after " + timeout + ". Work may still be running",
-                cause, partialReport(completed), trials, springTransaction ? Hints.SPRING_TRANSACTION : "");
+                cause, partial, trials, addHint ? Hints.SPRING_TRANSACTION : "");
     }
 
     private TrialResult executeTrial(int number, long start, long budget) throws Exception {

@@ -32,12 +32,16 @@ If the pool check got at least one connection but fewer than the workers because
 - **WHEN** a pool of 10 is checked for 20 workers
 - **THEN** the message names `spring.datasource.hikari.maximum-pool-size`
 
+#### Scenario: A query hangs
+- **WHEN** the check has its second connection and the query on it does not return in time
+- **THEN** the message has no advice about the pool size
+
 #### Scenario: Shared session
 - **WHEN** the check fails because two connections share one session
 - **THEN** the message has no advice about the pool size
 
 ### Requirement: Hint about an undeclared exception
-If the first failing trial has an operation error that is an exception without an `SQLException` in its causes, the report SHALL mention `rejectsWith` in case it is an expected business refusal.
+If the first operation error of the first failing trial is an exception without an `SQLException` in its causes, the report SHALL mention `rejectsWith` in case it is an expected business refusal.
 
 #### Scenario: Forgotten rejection
 - **WHEN** an operation throws an undeclared "sold out" exception

@@ -1,6 +1,6 @@
 # Proposal
 
-Written before the code. Status: waiting for approval.
+Written before the code and approved by Mostafa on December 27.
 
 ## Why
 

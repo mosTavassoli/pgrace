@@ -59,5 +59,5 @@ Only test local copies, never a running system that belongs to somebody else.
 
 ## How it was tested
 
-The results are in the [main README](../../README.md#tried-on-real-projects). `SKILL.md` is unchanged since those runs. All of them used Claude
+The results are in the [results page](../../docs/results.md#tried-on-real-projects). `SKILL.md` is unchanged since those runs. All of them used Claude
 Opus 5.6, which was asked to follow the file. The prompt also set the folders and repeated the time limit and the ban on posting. Other models have not been tried.

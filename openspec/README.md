@@ -5,7 +5,7 @@ Each pull request has an [OpenSpec](https://github.com/Fission-AI/OpenSpec) chan
 - `changes/archive/`: finished changes. Read `proposal.md` for the reason, `design.md` for decisions, rejected ideas
   and review findings, and `tasks.md` for the work and how it was checked.
 - `specs/`: behavior recorded so far. It starts with pull request 3 and does not yet describe everything pgrace does.
-  Older behavior is documented in the main README.
+  Older behavior is documented in the [guide](../docs/guide.md).
 
 ## For a new pull request
 

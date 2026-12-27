@@ -14,6 +14,8 @@ pgrace itself only needs the JDK. The Spring test in the README also needs these
 
 ## Common problems
 
+Since 0.2.1, pgrace prints a hint for the first five of these when it can see a likely cause.
+
 | What you see | Likely reason |
 |---|---|
 | `Pool capacity check failed: got 19 of 20 connections` | Something already holds one connection, often `@Transactional` on the test. Remove it, and check the pool size. |
@@ -85,7 +87,7 @@ RaceReport report = PgRace.on(dataSource)
 report.assertNoViolations();
 ```
 
-`PgRace` and `RaceReport` are in `io.github.mostavassoli.pgrace`. The library only needs the JDK. `assertNoViolations()` throws `AssertionError`, so it works with any test framework. Run `mvn verify` with Java 21 and Docker to build and test the library and examples.
+`PgRace` and `RaceReport` are in `io.github.mostavassoli.pgrace`. The library only needs the JDK. `assertNoViolations()` throws `AssertionError`, so it works with any test framework. The library runs on Java 17 or newer. To build and test it together with the examples, run `mvn verify` with Java 21 and Docker.
 
 ## How a trial runs
 

@@ -50,7 +50,8 @@ In the steps below, replace `X.Y.Z` with the version being released.
    `pgrace-example/pom.xml` to match. Do not change the Spring Boot parent
    version. Add the release notes to `CHANGELOG.md`. Run
    `mvn verify`, commit the release version, and merge it. Release from that
-   merged commit with a clean working tree.
+   merged commit with a clean working tree. Pull after the merge and check that
+   `pgrace/pom.xml` has no `-SNAPSHOT`; otherwise the upload fails with 403.
 2. From the repository root, release only the library (this keeps the root and
    both examples out of the release build entirely):
 

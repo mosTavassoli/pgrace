@@ -5,7 +5,7 @@
 
 **What happens when 10 customers buy your last item at the same moment?**
 
-pgrace is a Java 21 test library. It runs your code many times at once against a PostgreSQL test database and checks whether too many calls succeed or the saved data breaks your rules.
+pgrace is a Java test library. It runs your code many times at once against a PostgreSQL test database and checks whether too many calls succeed or the saved data breaks your rules.
 
 **[Run the demo](#see-it-yourself)** or **[test your own code](#use-it-in-your-app)**
 
@@ -67,18 +67,18 @@ Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, becaus
 
 ## Use it in your app
 
-**1. Add pgrace.** It needs Java 21 and has no runtime dependencies.
+**1. Add pgrace.** It needs Java 17 or newer and has no runtime dependencies.
 
 ```xml
 <dependency>
     <groupId>io.github.mostavassoli</groupId>
     <artifactId>pgrace</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <scope>test</scope>
 </dependency>
 ```
 
-Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.2.0")`
+Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.2.1")`
 
 **2. Copy this test** and change the reset SQL, the service call, the exception and the expected number. It is for a Spring Boot 4 app that already uses PostgreSQL. Add the [Spring test dependencies](docs/guide.md#test-dependencies) and start Docker.
 
@@ -121,7 +121,7 @@ class LastItemRaceTest { // do not put @Transactional here
 - Each service call must finish its own transaction. A call that returns normally counts as a success, even if it returns `false`.
 - Only use a database you can throw away: `reset` changes real rows.
 
-**3. Run it.** If something looks wrong, see [common problems](docs/guide.md#common-problems).
+**3. Run it.** If pgrace sees a likely setup mistake, it ends with a hint. See also [common problems](docs/guide.md#common-problems).
 
 A pass means that no violation was seen, not that none can happen. [What pgrace can miss](docs/guide.md#what-pgrace-can-miss).
 

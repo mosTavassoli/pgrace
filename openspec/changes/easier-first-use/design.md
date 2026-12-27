@@ -9,45 +9,53 @@
 ## Decisions
 
 ### Detect the Spring transaction instead of guessing
-`run()` asks Spring's `TransactionSynchronizationManager.isActualTransactionActive()` on the calling thread, by reflection. Without Spring on
-the classpath, or if the call fails, there is no hint and no error. So the hint appears only when a transaction is really open, and pgrace
-gets no Spring dependency.
+`run()` asks Spring's `TransactionSynchronizationManager.isActualTransactionActive()` once, on the calling thread, after the configuration is
+validated and before the pool check. It uses reflection with the caller's context class loader. If Spring is missing or the call fails in any
+way, there is no hint and no error. pgrace gets no Spring dependency.
 
-It is a hint on an errored or aborted run, not a new failure. With committed data and a large enough pool, such a test can work today, and a
-patch release should not break it.
+An open transaction can belong to something else, so the hint says "if". It is not a new failure: with committed data and a large enough
+pool, such a test can work today, and a patch release should not break it.
 
 ### Hints only when something can be seen
 
 | Situation | Hint |
 |---|---|
-| Errored or aborted run, Spring transaction open on the calling thread | `run() was called inside a Spring transaction. Remove @Transactional from the test.` |
-| Pool check got fewer connections than workers | `Use a larger pool (Spring Boot: spring.datasource.hikari.maximum-pool-size) or fewer workers.` |
-| First operation error is an exception, not an `Error`, with no `SQLException` in its causes | `If this is an expected refusal, declare it: .rejectsWith(SoldOutException.class)` |
-| First failing trial is not trial 1, and no `reset` is set | `No reset is set. If the trials share data, restore it with reset(...).` |
+| Spring transaction open, and the pool check failed, a trial timed out, or an operation had an error | `A Spring transaction is open on the test thread. If it comes from @Transactional on the test, remove it: it can hold connections and locks, and the workers cannot see its uncommitted data.` |
+| Pool check got at least one connection but fewer than the workers, because borrowing timed out | `The pool may be too small. Use a larger one (Spring Boot: spring.datasource.hikari.maximum-pool-size) or fewer workers.` |
+| First failing trial has an operation error that is an exception without an `SQLException` in its causes | `If this is an expected business refusal, declare it with rejectsWith(...). If a framework wrapped it, unwrap only that refusal first.` |
+| First failing trial is `VIOLATED`, is not trial 1, and no `reset` is set | `No reset is set. If the trials share data, restore it with reset(...).` |
 
-The Spring hint replaces the pool hint, because a larger pool would only hide the mistake. The wording stays "if" where pgrace cannot be sure.
+"Borrowing timed out" means pgrace's own time limit or an `SQLTransientConnectionException`, which Hikari throws. Shared sessions, interruptions
+and failed queries have other causes and get no pool hint.
 
-### One warning for a pass without a pool check
-`assertNoViolations()` logs one warning through `System.Logger`, which is part of the JDK: the run passed, but the pool was not checked; add
-`checkPoolCapacity()`.
+Hints come after the original text, one per line, in the order of the table. For an aborted run they belong to the abort message, not to the
+partial report. The rejection hint does not print a class name, because that would be wrong for some nested or anonymous classes, and a
+general wrapper should not be declared at all.
 
-Rejected:
-
-- **Check by default:** it can abort runs that work today, for example 20 workers on a pool of 10.
-- **Print to standard output:** cannot be turned off.
-- **Read Hikari's pool size by reflection:** covers one pool only, and `checkPoolCapacity()` already answers the question for all of them.
+### No warning for a pass without a pool check
+The first plan logged a warning. Cut: Gradle usually hides it for passing tests, it repeats for every assertion, and the report already says
+that the pool was not checked. The README test to copy uses `checkPoolCapacity()`.
 
 ### Java 17
-The library is compiled with `--release 17`. A trial compile showed five places that need Java 21: four thread builders and `List.reversed()`.
-`Thread.join(Duration)` also needs replacing. Tests and examples may stay on Java 21, but CI must also run the library's tests on a Java 17
-runtime, because compiling alone does not prove that it runs.
+The library is compiled with `--release 17`, set in its own POM, because it does not inherit from the root. Daemon threads, the reverse order
+when returning connections, and bounded joins stay as they are. The library's tests also use Java 21 calls and are changed too, so that CI can
+build and test the module on a real Java 17. The examples stay on Java 21.
 
 ## Risks / Trade-offs
 
-- [A hint points to the wrong cause] -> It never replaces the original message, and is one line at the end.
-- [Spring renames the class] -> The hint disappears. Nothing else changes. A test in the Spring example notices it.
-- [The warning annoys users who do not want the check] -> It can be turned off through the logger name `io.github.mostavassoli.pgrace`.
+- [A hint points to the wrong cause] -> It never replaces the original message, and it says "if" or "may".
+- [Spring renames the class, or a custom class loader hides it] -> The hint disappears. A test in the Spring example notices a rename.
 
 ## What reviews found
 
-To be filled in.
+GPT-6.3 Astra reviewed the plan on December 27, before any code. Verdict: "start after fixes".
+
+- The library's tests needed changes for Java 17 too, and its POM sets its own Java version. Added.
+- An open Spring transaction does not prove that the test caused the problem. The wording is now conditional, and pool advice stays.
+- Too few connections can have other reasons than a small pool. The condition is now narrower.
+- A printed class name could be invalid or recommend a general wrapper. Now generic.
+- The warning was cut.
+
+Not taken over: limiting the Spring hint to pool failures and timeouts. In the first-use test, data saved inside the test's transaction led to
+`NoSuchElementException: No value present` in the workers, so operation errors need the hint as well. Also not taken over: adding the pool check to
+the shortest README test, because the test to copy already has it.

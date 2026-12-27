@@ -10,7 +10,6 @@ mistakes led to messages that did not name the cause:
 - `@Transactional` on the test gave "got 19 of 20 connections", so a user would only enlarge the pool.
 - An undeclared "sold out" exception was an error, without a word about `rejectsWith`.
 - A missing `reset` looked like a bug from trial 2 on.
-- With a pool of 1, buggy code passed. `assertNoViolations()` printed nothing about it.
 
 pgrace also requires Java 21, although Spring Boot 3 and 4 run on Java 17. Those teams cannot use it at all.
 
@@ -19,9 +18,8 @@ pgrace also requires Java 21, although Spring Boot 3 and 4 run on Java 17. Those
 - Support Java 17.
 - Add a short hint to a failing or aborted run when pgrace can see a likely cause: a Spring transaction on the calling thread, an undeclared
   exception, a missing `reset`, or too few connections.
-- Log one warning when `assertNoViolations()` passes without a pool check.
 
-No new methods and no new dependency. Which runs pass or fail does not change.
+No new methods and no new dependency. The rules that decide whether a run passes do not change.
 
 ## Capabilities
 
@@ -35,7 +33,7 @@ None. Existing report lines stay as they are.
 
 ## Not in this change
 
-- `meetAfterQuery`, other databases, or a pool check by default.
+- `meetAfterQuery`, other databases, or a pool check by default. The README test to copy already asks for the pool check.
 - Naming the phase in a timeout, and showing the values behind a failed invariant.
 
 ## Impact

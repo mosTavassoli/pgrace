@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (not released yet)
+## 0.2.1
 
 **Added**
 
@@ -8,6 +8,7 @@
 - Failing and aborted runs can end with a hint about a likely setup mistake: an open Spring transaction on the test thread, a pool that may be
   too small, an exception that was not declared with `rejectsWith`, or a missing `reset`. Hints do not change the result of a run. Code
   that compares the whole report text may need a change.
+
 ## 0.2.0
 
 **Behavior changes**

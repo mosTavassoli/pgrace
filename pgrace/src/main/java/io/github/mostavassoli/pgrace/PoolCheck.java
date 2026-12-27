@@ -28,6 +28,7 @@ final class PoolCheck implements Callable<Void> {
     private final List<Lease> leases = new ArrayList<>();
     private final Set<Integer> sessions = new HashSet<>();
     private boolean ended;
+    private volatile boolean borrowing;
 
     PoolCheck(DataSource dataSource, int wanted) {
         this.dataSource = dataSource;
@@ -39,7 +40,10 @@ final class PoolCheck implements Callable<Void> {
         Throwable failure = null;
         try {
             for (int i = 0; i < wanted && !hasEnded(); i++) {
-                hold(dataSource.getConnection());
+                borrowing = true;
+                var connection = dataSource.getConnection();
+                borrowing = false;
+                hold(connection);
             }
         } catch (Throwable problem) {
             failure = problem;
@@ -112,6 +116,11 @@ final class PoolCheck implements Callable<Void> {
         return sessions.size();
     }
 
+    /** {@return whether the check is waiting for a connection, or failed to get one} */
+    boolean borrowing() {
+        return borrowing;
+    }
+
     /** Stops further borrowing and hands over the held connections, so only one thread returns each of them. */
     private synchronized List<Lease> end() {
         ended = true;
@@ -121,7 +130,8 @@ final class PoolCheck implements Callable<Void> {
     }
 
     private static Throwable giveBack(List<Lease> held, Throwable failure) {
-        for (var lease : held.reversed()) {
+        for (int i = held.size() - 1; i >= 0; i--) {
+            var lease = held.get(i);
             if (failure != null) {
                 PgRace.cleanUp(failure, lease::giveBack);
                 continue;
@@ -145,10 +155,11 @@ final class PoolCheck implements Callable<Void> {
         var held = end();
         interruptChecker.run();
         var failures = new Throwable[1];
-        var cleanup = Thread.ofPlatform().daemon().name("pgrace-pool-cleanup")
-                .start(() -> failures[0] = giveBack(held, null));
+        var cleanup = PgRace.daemon("pgrace-pool-cleanup", () -> failures[0] = giveBack(held, null));
+        cleanup.start();
         try {
-            if (!cleanup.join(CLEANUP_WAIT)) {
+            cleanup.join(CLEANUP_WAIT.toMillis());
+            if (cleanup.isAlive()) {
                 reason.addSuppressed(new IllegalStateException("Connections are still being returned"));
             } else if (failures[0] != null) {
                 reason.addSuppressed(failures[0]);

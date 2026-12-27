@@ -144,11 +144,24 @@ public final class RaceReport {
 
     private final List<TrialResult> trials;
     private final int checkedConnections;
+    private final boolean resetMissing;
+    private final boolean springTransaction;
 
-    /** @param checkedConnections connections held at once by the pool check, or zero if it was not requested */
+    /** Creates a report that gives no hints about the setup. */
     RaceReport(List<TrialResult> trials, int checkedConnections) {
+        this(trials, checkedConnections, false, false);
+    }
+
+    /**
+     * @param checkedConnections connections held at once by the pool check, or zero if it was not requested
+     * @param resetMissing whether to mention a missing reset if a later trial is the first to fail
+     * @param springTransaction whether a Spring transaction was open on the thread that started the run
+     */
+    RaceReport(List<TrialResult> trials, int checkedConnections, boolean resetMissing, boolean springTransaction) {
         this.trials = List.copyOf(trials);
         this.checkedConnections = checkedConnections;
+        this.resetMissing = resetMissing;
+        this.springTransaction = springTransaction;
     }
 
     /** {@return the completed trials, in order} */
@@ -206,8 +219,23 @@ public final class RaceReport {
             text.append("\nError trials that also failed a check: ").append(mixed).append('.');
         }
         var first = firstFailingTrial().orElseThrow();
-        return text.append("\n\nFirst failing trial: ").append(first.number()).append(first.describeDetails())
-                .toString();
+        text.append("\n\nFirst failing trial: ").append(first.number()).append(first.describeDetails());
+        var hints = describeHints(first);
+        return hints.isEmpty() ? text.toString() : text.append('\n').append(hints).toString();
+    }
+
+    private String describeHints(TrialResult first) {
+        var hints = new StringBuilder();
+        if (springTransaction && total(Outcome.ERROR) != 0) {
+            hints.append(Hints.SPRING_TRANSACTION);
+        }
+        if (Hints.maybeRefusal(first.firstOperationFailure())) {
+            hints.append(Hints.REJECTION);
+        }
+        if (resetMissing && first.violated() && first.number() > 1) {
+            hints.append(Hints.RESET);
+        }
+        return hints.toString();
     }
 
     private String describePass() {

@@ -1,5 +1,7 @@
 package io.github.mostavassoli.pgrace.springexample;
 
+import java.time.Duration;
+import java.util.NoSuchElementException;
 import javax.sql.DataSource;
 
 import com.zaxxer.hikari.HikariConfig;
@@ -16,12 +18,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=20",
@@ -79,6 +84,31 @@ class ReservationRaceTest {
         } finally {
             shared.destroy();
         }
+    }
+
+    @Test
+    @Transactional
+    void openTestTransactionIsNamedInFailures() {
+        var pool = assertThrows(RaceAbortedError.class, () -> PgRace.on(dataSource).race(20, () -> {})
+                .expectSuccesses(20).checkPoolCapacity().trialTimeout(Duration.ofSeconds(2)).run()).getMessage();
+        assertTrue(pool.startsWith("Pool capacity check failed: got 19 of 20 connections"), pool);
+        assertTrue(pool.indexOf("A Spring transaction is open") < pool.indexOf("The pool may be too small"), pool);
+        assertTrue(pool.contains("A Spring transaction is open"), pool);
+
+        var timeout = assertThrows(RaceAbortedError.class, () -> PgRace.on(dataSource)
+                .race(2, () -> Thread.sleep(60_000)).expectSuccesses(2).trialTimeout(Duration.ofMillis(300)).run());
+        assertTrue(timeout.getMessage().contains("A Spring transaction is open"), timeout::getMessage);
+
+        var error = PgRace.on(dataSource).race(2, () -> { throw new NoSuchElementException("No value present"); })
+                .expectSuccesses(2).run().toString();
+        assertTrue(error.contains("A Spring transaction is open"), error);
+    }
+
+    @Test
+    void noTransactionHintWithoutATestTransaction() {
+        var error = PgRace.on(dataSource).race(2, () -> { throw new NoSuchElementException("No value present"); })
+                .expectSuccesses(2).run().toString();
+        assertFalse(error.contains("Spring transaction"), error);
     }
 
     private RaceReport race(ThrowingRunnable reserve) {

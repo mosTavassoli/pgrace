@@ -121,7 +121,8 @@ final class PoolCheck implements Callable<Void> {
     }
 
     private static Throwable giveBack(List<Lease> held, Throwable failure) {
-        for (var lease : held.reversed()) {
+        for (int i = held.size() - 1; i >= 0; i--) {
+            var lease = held.get(i);
             if (failure != null) {
                 PgRace.cleanUp(failure, lease::giveBack);
                 continue;
@@ -145,10 +146,11 @@ final class PoolCheck implements Callable<Void> {
         var held = end();
         interruptChecker.run();
         var failures = new Throwable[1];
-        var cleanup = Thread.ofPlatform().daemon().name("pgrace-pool-cleanup")
-                .start(() -> failures[0] = giveBack(held, null));
+        var cleanup = PgRace.daemon("pgrace-pool-cleanup", () -> failures[0] = giveBack(held, null));
+        cleanup.start();
         try {
-            if (!cleanup.join(CLEANUP_WAIT)) {
+            cleanup.join(CLEANUP_WAIT.toMillis());
+            if (cleanup.isAlive()) {
                 reason.addSuppressed(new IllegalStateException("Connections are still being returned"));
             } else if (failures[0] != null) {
                 reason.addSuppressed(failures[0]);

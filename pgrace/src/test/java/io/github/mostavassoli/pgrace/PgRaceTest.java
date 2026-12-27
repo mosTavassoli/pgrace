@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -83,7 +84,7 @@ class PgRaceTest {
     void successSummaryDoesNotClaimProof() {
         var allStarted = new CountDownLatch(3);
         var report = PgRace.on(UNUSED).race(3, () -> {
-            assertFalse(Thread.currentThread().isVirtual());
+            assertNotEquals("VirtualThreads", Thread.currentThread().getThreadGroup().getName());
             allStarted.countDown();
             assertTrue(allStarted.await(5, TimeUnit.SECONDS));
         }).expectSuccesses(3).trials(2).run();
@@ -92,7 +93,7 @@ class PgRaceTest {
                   Totals: 6 successful, 0 rejected, 0 DB conflicts.
                   Pool capacity: not checked. A pool smaller than the worker count can hide a race.""",
                 report.toString());
-        assertEquals(TrialStatus.OK, report.trials().getFirst().status());
+        assertEquals(TrialStatus.OK, report.trials().get(0).status());
         assertEquals(0, report.errorTrials());
         assertTrue(report.firstFailingTrial().isEmpty());
         report.assertNoViolations();
@@ -121,7 +122,77 @@ class PgRaceTest {
                   Successful: 0 (expected 2)
                   Rejected: 2
                   DB conflicts: 0
-                  Errors: 0""");
+                  Errors: 0
+
+                Hint: No reset is set. If the trials share data, restore it with reset(...).""");
+    }
+
+    @Test
+    void resetHintNeedsALaterViolatedTrialAndNoReset() {
+        var counts = Map.of(Outcome.SUCCESS, 2);
+        var first = new TrialResult(1, counts, List.of(), 1, null);
+        var second = new TrialResult(2, counts, List.of(), 1, null);
+        assertTrue(new RaceReport(List.of(second), 0, true, false).toString().endsWith(Hints.RESET));
+        assertFalse(new RaceReport(List.of(second), 0, false, false).toString().contains("Hint:"));
+        assertFalse(new RaceReport(List.of(first, second), 0, true, false).toString().contains("Hint:"));
+    }
+
+    @Test
+    void undeclaredExceptionIsStillAnErrorAndMentionsRejectsWith() {
+        var report = PgRace.on(UNUSED).race(2, () -> { throw new IllegalStateException("sold out"); })
+                .expectSuccesses(1).run();
+        assertFailureText(report, """
+                ERROR in 1 of 1 trials. Violated trials: 0.
+
+                First failing trial: 1
+                  Successful: 0 (expected 1)
+                  Rejected: 0
+                  DB conflicts: 0
+                  Errors: 2
+
+                  First operation error: java.lang.IllegalStateException: sold out
+
+                Hint: If this is an expected business refusal, declare it with rejectsWith(...). \
+                If a framework wrapped it, unwrap only that refusal first.""");
+    }
+
+    @Test
+    void errorsAndDatabaseFailuresAreNotPossibleRefusals() {
+        var cyclic = new Exception();
+        cyclic.initCause(new Exception(cyclic));
+        assertTrue(Hints.maybeRefusal(cyclic));
+        assertFalse(Hints.maybeRefusal(null));
+        assertFalse(Hints.maybeRefusal(new AssertionError("broken")));
+        assertFalse(Hints.maybeRefusal(new RuntimeException(new SQLException("duplicate key", "23505"))));
+    }
+
+    @Test
+    void springHintIsOnlyForOperationErrors() {
+        var failed = new TrialResult(1, Map.of(Outcome.ERROR, 1), List.of(), null, new AssertionError("broken"));
+        var violated = new TrialResult(1, Map.of(Outcome.SUCCESS, 2), List.of(), 1, null);
+        assertTrue(new RaceReport(List.of(failed), 0, false, true).toString().endsWith(Hints.SPRING_TRANSACTION));
+        assertFalse(new RaceReport(List.of(violated), 0, false, true).toString().contains("Hint:"));
+        assertFalse(Hints.springTransactionOpen(), "Spring is not on this classpath");
+    }
+
+    @Test
+    void poolHintNeedsAPoolThatRanOut() {
+        assertTrue(poolCheckFailure(1, new SQLTransientConnectionException("timed out")).endsWith(Hints.SMALL_POOL));
+        assertFalse(poolCheckFailure(0, new SQLTransientConnectionException("database is down")).contains("Hint:"));
+        assertFalse(poolCheckFailure(1, new SQLException("too many clients", "53300")).contains("Hint:"));
+    }
+
+    private static String poolCheckFailure(int available, SQLException afterwards) {
+        var pool = new FakePool(3);
+        var borrows = new AtomicInteger();
+        var source = proxy(DataSource.class, (p, method, args) -> {
+            if (borrows.getAndIncrement() >= available) {
+                throw afterwards;
+            }
+            return pool.source.getConnection();
+        });
+        return assertThrows(RaceAbortedError.class, () -> PgRace.on(source).race(3, () -> {}).expectSuccesses(3)
+                .checkPoolCapacity().run()).getMessage();
     }
 
     @Test
@@ -252,8 +323,8 @@ class PgRaceTest {
                       DB conflicts: 0
                       Errors: 0""", failure.getMessage());
             assertEquals(1, partial.trials().size());
-            assertEquals(TrialStatus.VIOLATED, partial.trials().getFirst().status());
-            assertEquals(2, partial.trials().getFirst().counts().get(Outcome.SUCCESS));
+            assertEquals(TrialStatus.VIOLATED, partial.trials().get(0).status());
+            assertEquals(2, partial.trials().get(0).counts().get(Outcome.SUCCESS));
             assertEquals(0, started.getCount());
             assertEquals(2, stopped.getCount());
             assertEquals(2, resets.get());
@@ -319,7 +390,7 @@ class PgRaceTest {
         var report = PgRace.on(UNUSED).race(2, () -> { throw new IllegalStateException("broken"); })
                 .rejectsWith(IllegalArgumentException.class).expectRejections(2).run();
         assertEquals(1, report.errorTrials());
-        assertTrue(report.trials().getFirst().invariants().isEmpty());
+        assertTrue(report.trials().get(0).invariants().isEmpty());
     }
 
     @Test
@@ -399,7 +470,8 @@ class PgRaceTest {
         } finally {
             release.countDown();
         }
-        assertTrue(checker.get().join(Duration.ofSeconds(10)));
+        checker.get().join(10_000);
+        assertFalse(checker.get().isAlive());
         assertEquals(0, pool.open.get());
         assertEquals(2, borrows.get(), "No further borrow after the abort");
         assertEquals(1, pool.queries.get(), "A late connection is closed without using it");
@@ -431,7 +503,7 @@ class PgRaceTest {
     private static RaceAbortedError interruptPoolCheck(DataSource source, CountDownLatch secondBorrow)
             throws InterruptedException {
         var failure = new AtomicReference<Throwable>();
-        var caller = Thread.ofPlatform().daemon().start(() -> {
+        var caller = PgRace.daemon("caller", () -> {
             try {
                 PgRace.on(source).race(3, () -> {}).expectSuccesses(3).checkPoolCapacity()
                         .trialTimeout(Duration.ofMinutes(5)).run();
@@ -439,9 +511,11 @@ class PgRaceTest {
                 failure.set(problem);
             }
         });
+        caller.start();
         assertTrue(secondBorrow.await(10, TimeUnit.SECONDS));
         caller.interrupt();
-        assertTrue(caller.join(Duration.ofSeconds(10)), "The caller is stuck");
+        caller.join(10_000);
+        assertFalse(caller.isAlive(), "The caller is stuck");
         return assertInstanceOf(RaceAbortedError.class, failure.get());
     }
 
@@ -463,6 +537,7 @@ class PgRaceTest {
         var failure = assertThrows(RaceAbortedError.class, () -> PgRace.on(proxy(DataSource.class, (p, m, a) -> same))
                 .race(2, () -> {}).expectSuccesses(2).checkPoolCapacity().run());
         assertTrue(failure.getMessage().contains("two connections share one PostgreSQL session"));
+        assertFalse(failure.getMessage().contains("Hint:"));
         assertEquals(0, pool.open.get());
     }
 
@@ -502,7 +577,7 @@ class PgRaceTest {
             var calls = new ArrayList<String>();
             var source = failingSource(calls, autoCommit, new SQLException("query failed"), null);
             var report = PgRace.on(source).race(2, () -> {}).invariant("rule", "query").run();
-            assertEquals(InvariantStatus.ERROR, report.trials().getFirst().invariants().getFirst().status());
+            assertEquals(InvariantStatus.ERROR, report.trials().get(0).invariants().get(0).status());
             assertEquals(List.of("setAutoCommit false", "SET TRANSACTION READ ONLY", "query", "rollback",
                     "setAutoCommit " + autoCommit, "close"), calls);
         }
@@ -514,7 +589,7 @@ class PgRaceTest {
                 new SQLException("rollback failed"));
         var report = PgRace.on(source).race(2, () -> {}).invariant("rule", "query").run();
         assertEquals("java.sql.SQLException: query failed; cleanup also failed: java.sql.SQLException: rollback failed",
-                report.trials().getFirst().invariants().getFirst().detail());
+                report.trials().get(0).invariants().get(0).detail());
     }
 
     @Test

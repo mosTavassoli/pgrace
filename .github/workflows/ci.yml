@@ -9,6 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  java-17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Verify the library
+        run: mvn -B -ntp -pl pgrace verify
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20

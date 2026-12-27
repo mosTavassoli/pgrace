@@ -3,6 +3,7 @@ package io.github.mostavassoli.pgrace;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,6 +40,7 @@ public final class PgRace {
     private Integer expectedRejections;
     private Integer expectedConflicts;
     private boolean checkPool;
+    private boolean springTransaction;
     private int trials = 1;
     private Duration timeout = Duration.ofSeconds(30);
 
@@ -239,6 +241,7 @@ public final class PgRace {
         if (expectedRejections != null && expectedRejections > 0 && rejections.isEmpty()) {
             throw new IllegalStateException("Declare the expected rejection types with rejectsWith");
         }
+        springTransaction = Hints.springTransactionOpen();
         if (checkPool) {
             verifyPoolCapacity();
         }
@@ -246,17 +249,17 @@ public final class PgRace {
         for (int i = 0; i < trials; i++) {
             results.add(runTrial(i + 1, results));
         }
-        return report(results);
+        return new RaceReport(results, checkPool ? workers : 0, resetSql == null, springTransaction);
     }
 
-    private RaceReport report(List<TrialResult> results) {
+    private RaceReport partialReport(List<TrialResult> results) {
         return new RaceReport(results, checkPool ? workers : 0);
     }
 
     private void verifyPoolCapacity() {
         var check = new PoolCheck(dataSource, workers);
         var task = new FutureTask<>(check);
-        Thread.ofPlatform().daemon().name("pgrace-pool-check").start(task);
+        daemon("pgrace-pool-check", task).start();
         try {
             task.get(TimeUnit.NANOSECONDS.convert(timeout), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
@@ -276,17 +279,21 @@ public final class PgRace {
     }
 
     private RaceAbortedError poolFailure(int held, String reason, Throwable cause) {
+        // Hikari throws SQLTransientConnectionException when no connection becomes free in time.
+        boolean ranOut = held > 0 && held < workers
+                && (cause instanceof TimeoutException || cause instanceof SQLTransientConnectionException);
+        var hints = (springTransaction ? Hints.SPRING_TRANSACTION : "") + (ranOut ? Hints.SMALL_POOL : "");
         return new RaceAbortedError("Pool capacity check failed: got " + held + " of " + workers
                 + " connections at once (" + reason + ")"
                 + (held < workers ? ". A pool smaller than the worker count can hide a race" : ""),
-                cause, new RaceReport(List.of(), 0), trials);
+                cause, new RaceReport(List.of(), 0), trials, hints);
     }
 
     private TrialResult runTrial(int number, List<TrialResult> completed) {
         long start = System.nanoTime();
         long budget = TimeUnit.NANOSECONDS.convert(timeout);
         var trial = new FutureTask<>(() -> executeTrial(number, start, budget));
-        Thread.ofPlatform().daemon().name("pgrace-trial-" + number).start(trial);
+        daemon("pgrace-trial-" + number, trial).start();
         try {
             return trial.get(Math.max(0, budget - (System.nanoTime() - start)), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
@@ -296,19 +303,19 @@ public final class PgRace {
             trial.cancel(true);
             Thread.currentThread().interrupt();
             throw new RaceAbortedError("Trial " + number + " was interrupted. Work may still be running",
-                    e, report(completed), trials);
+                    e, partialReport(completed), trials, "");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof TimeoutException) {
                 throw timeoutFailure(number, e.getCause(), completed);
             }
             throw new RaceAbortedError("Trial " + number + " could not complete: " + e.getCause(),
-                    e.getCause(), report(completed), trials);
+                    e.getCause(), partialReport(completed), trials, "");
         }
     }
 
     private RaceAbortedError timeoutFailure(int number, Throwable cause, List<TrialResult> completed) {
         return new RaceAbortedError("Trial " + number + " timed out after " + timeout + ". Work may still be running",
-                cause, report(completed), trials);
+                cause, partialReport(completed), trials, springTransaction ? Hints.SPRING_TRANSACTION : "");
     }
 
     private TrialResult executeTrial(int number, long start, long budget) throws Exception {
@@ -384,7 +391,7 @@ public final class PgRace {
             for (int i = 0; i < workers; i++) {
                 checkTime(start, budget);
                 int index = i;
-                var thread = Thread.ofPlatform().daemon().name("pgrace-worker-" + (i + 1)).unstarted(() -> {
+                var thread = daemon("pgrace-worker-" + (i + 1), () -> {
                     ready.countDown();
                     try {
                         gate.await();
@@ -447,6 +454,13 @@ public final class PgRace {
                 return readInvariant(invariant.name(), rows);
             }
         }
+    }
+
+    /** {@return a new daemon thread that has not been started} */
+    static Thread daemon(String name, Runnable task) {
+        var thread = new Thread(task, name);
+        thread.setDaemon(true);
+        return thread;
     }
 
     /** Runs a cleanup step after a failure, without letting a second failure replace the first. */

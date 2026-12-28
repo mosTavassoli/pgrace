@@ -80,7 +80,7 @@ Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, becaus
 
 Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.2.1")`
 
-**2. Copy this test** and change the reset SQL, the service call, the exception and the expected number. It is for a Spring Boot 4 app that already uses PostgreSQL. Add the [Spring test dependencies](docs/guide.md#test-dependencies) and start Docker.
+**2. Copy this test** and change the reset SQL, the service call, the exception and the expected number. It is for a Spring Boot 4 or 3 app that already uses PostgreSQL. On Spring Boot 3, use the import named in the comment. Add the [Spring test dependencies](docs/guide.md#test-dependencies) for your version and start Docker.
 
 ```java
 import io.github.mostavassoli.pgrace.PgRace;

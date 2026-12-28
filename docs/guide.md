@@ -23,6 +23,7 @@ Since 0.2.1, pgrace prints a hint for the first five of these when it can see a 
 | `Trial 1 timed out` | The test may hold a lock that the reset or the workers wait for. Again, check for `@Transactional` on the test. |
 | `ERROR` with your own "sold out" exception | Declare it with `rejectsWith(...)`. If a framework wraps it, unwrap that one exception in the operation and rethrow everything else. Declaring a general wrapper can hide other failures. |
 | Violated from trial 2 on, with 0 successful | With more than one trial, `reset` must restore the data before each one. |
+| `ERROR` with `duplicate key value violates unique constraint` | If some calls succeeded, this can be a real finding: the database stopped a duplicate, but your code passed on the raw database error instead of its normal "already exists" answer. Handle it in your code and declare that normal exception. Declaring the database exception would hide the problem. If no call succeeded, check that `reset` removes the old rows. |
 | Passes, but you expected a bug | Add `checkPoolCapacity()`, and read [what pgrace can miss](#what-pgrace-can-miss). |
 
 ## Check the saved rows too

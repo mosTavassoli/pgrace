@@ -34,7 +34,7 @@ public final class PgRace {
     private List<Class<? extends Throwable>> rejections = List.of();
     private String resetSql;
     private int workers;
-    private ThrowingRunnable operation;
+    private List<ThrowingRunnable> operations = List.of();
     private Integer expectedSuccesses;
     private Integer minimumSuccesses;
     private Integer expectedRejections;
@@ -77,8 +77,28 @@ public final class PgRace {
         if (n < 2) {
             throw new IllegalArgumentException("Race needs at least two workers");
         }
-        operation = Objects.requireNonNull(op, "operation");
+        operations = Collections.nCopies(n, Objects.requireNonNull(op, "operation"));
         workers = n;
+        return this;
+    }
+
+    /**
+     * Runs different operations at the same time, one worker for each, in every trial. Pass an operation twice to
+     * run it on two workers. Replaces an earlier {@code race} call.
+     * @param first an operation; like the others, it must finish its own transaction before returning
+     * @param second another operation
+     * @param more further operations, if any
+     * @return this builder
+     */
+    public PgRace race(ThrowingRunnable first, ThrowingRunnable second, ThrowingRunnable... more) {
+        var all = new ArrayList<ThrowingRunnable>();
+        all.add(Objects.requireNonNull(first, "operation"));
+        all.add(Objects.requireNonNull(second, "operation"));
+        for (var op : more) {
+            all.add(Objects.requireNonNull(op, "operation"));
+        }
+        operations = List.copyOf(all);
+        workers = all.size();
         return this;
     }
 
@@ -214,8 +234,8 @@ public final class PgRace {
      * @throws RaceAbortedError if the pool check fails or a trial cannot finish
      */
     public RaceReport run() {
-        if (operation == null) {
-            throw new IllegalStateException("Configure race(n, operation) before running");
+        if (operations.isEmpty()) {
+            throw new IllegalStateException("Configure race(...) before running");
         }
         if (invariants.isEmpty() && expectedSuccesses == null && minimumSuccesses == null
                 && expectedRejections == null && expectedConflicts == null) {
@@ -403,7 +423,7 @@ public final class PgRace {
                         return;
                     }
                     try {
-                        operation.run();
+                        operations.get(index).run();
                         outcomes[index] = new OperationResult(Outcome.SUCCESS, null);
                     } catch (Throwable failure) {
                         var outcome = classify(failure, rejections);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Added**
+
+- `race(op1, op2, ...)` runs different operations at the same time, one worker for each.
+
 ## 0.2.1
 
 **Added**

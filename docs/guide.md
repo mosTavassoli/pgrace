@@ -72,6 +72,49 @@ First failing trial: 1
   FAIL  exactly one reservation
 ```
 
+## Two different actions
+
+Since 0.3.0, you can race different operations. Each one gets its own worker:
+
+```java
+PgRace.on(dataSource)
+    .reset("UPDATE orders SET status = 'OPEN' WHERE id = 1; DELETE FROM payment")
+    .race(() -> orders.pay(1), () -> orders.cancel(1))
+    .rejectsWith(OrderClosedException.class)
+    .expectSuccesses(1)
+    .invariant("a cancelled order has no payment",
+        "SELECT status <> 'CANCELLED' OR NOT EXISTS (SELECT 1 FROM payment WHERE order_id = 1) FROM orders WHERE id = 1")
+    .spreadStarts(Duration.ofMillis(100))
+    .trials(200)
+    .run()
+    .assertNoViolations();
+```
+
+### Different start times
+
+If "pay" does more work before it reads the order than "cancel", they may never overlap when they start together. `spreadStarts(maxDelay)` starts
+one of them later in every second trial, by up to `maxDelay`. The other trials still start both together.
+
+- **Choose the delay:** about as long as the slower operation takes. If it is too short, the race can still be missed. If it is far too long, most
+  delayed trials just run one after the other.
+- **Use many trials:** 200 or more. In [our tests](results.md#different-start-times), a common start showed nothing. With different start times, 10 to
+  13 of 200 trials showed the bug on a slow server, but only 4 of 200 in a small, fast app, the first one at trial 100. The faster your code, the
+  more trials you need.
+- **It is not always better.** A race that shows up with a common start shows up less often, because only half of the trials start together.
+- It needs exactly two workers, and also works with `race(2, operation)`.
+
+If a trial fails, the report shows its planned delay. The delays are the same in every run, but the exact timing is not.
+
+## Write a rule that catches the bug
+
+pgrace only sees what you check. These mistakes let a real bug pass:
+
+- **Only checking the final number.** When the last item is sold ten times, the stock can still be 0. Also count the orders, or use
+  `expectSuccesses(1)`.
+- **Only checking the current state.** If you keep a history, check that it adds up too. Two changes can leave the right stock and a wrong history.
+- **Not testing the rule itself.** Run the operations one after the other first. The rule must pass, and the second call must be refused.
+  Then, if you can, remove the lock or the condition that protects the data. The test should fail.
+
 ## Plain JDBC
 
 ```java
@@ -103,7 +146,8 @@ The start gate improves the chance of overlap. It cannot guarantee that SQL over
 
 ### What pgrace can miss
 
-pgrace lines up when operations start, not when they reach the risky query. It works best when all workers run the same operation. If one operation does more work before its check than the other, one can finish before the other reads, in every trial. For example, a "pay" that runs several lookups first may never overlap with a quick "cancel", so a real bug between them passes. More trials do not fix this. For such cases, make both operations wait for each other after the read with your own barrier, as in `forcedRaceIsAlwaysReported` in [`ShopTest.java`](../pgrace-example/src/test/java/io/github/mostavassoli/pgrace/example/ShopTest.java).
+pgrace lines up when operations start, not when they reach the risky query. It works best when all workers run the same operation. If one operation does more work before its check than the other, one can finish before the other reads, in every trial. For example, a "pay" that runs several lookups first may never overlap with a quick "cancel", so a real bug between them passes. More trials alone do not fix this. Try [different start times](#different-start-times). They helped in our tests, but with a very slow operation
+or a wrong delay the race can still be missed. For a certain overlap, make both operations wait for each other after the read with your own barrier, as in `forcedRaceIsAlwaysReported` in [`ShopTest.java`](../pgrace-example/src/test/java/io/github/mostavassoli/pgrace/example/ShopTest.java).
 
 ## Stricter checks
 

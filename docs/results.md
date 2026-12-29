@@ -44,6 +44,32 @@ The [first Windows run](../results/detection-2026-12-15-windows.md) also reporte
 
 Run `mvn -Pmeasure verify` from the repository root to measure locally. Each run writes a new results file. The default `mvn verify` does not run the measurement.
 
+## Different start times
+
+`spreadStarts` was added in 0.3.0 to find races that a common start misses. We tried it on a real [Apache Fineract](https://github.com/apache/fineract) server
+(commit 9acebab, PostgreSQL 18.3) on one Windows machine with Docker. Two approvals at the same time can sell more shares than were issued.
+**This is not our finding:** the Fineract community found it and has an [open pull request](https://github.com/apache/fineract/pull/7566) with a fix.
+
+For this test, we let one caller send some GET requests before its approval. Violated trials of 200:
+
+| GET requests first | Common start | `spreadStarts` with 100 ms, 3 rounds |
+| --- | --- | --- |
+| 0 | 200 | 112, 113, 112 |
+| 1 | 177 | 110, 110, 105 |
+| 3 | 0 | 12, 13, 11 |
+| 10 | 0 | 13, 12, 10 |
+
+- With 30 ms instead of 100 ms, and 10 requests, no trial was violated.
+- With the fix from the pull request, no trial was violated (0 and 3 requests).
+- We chose 100 ms after a first experiment had shown how long the calls take. The runs used the code shortly before the release; the planned delays did
+  not change after that.
+
+We also tried the published 0.3.0 in a small new project on Java 17. "Pay" waited 60 ms before it read the order, and "cancel" did not. A common start
+showed the bug in 0 of 200 trials. `spreadStarts` with 80 ms showed it in 4 of 200, the first time in trial 100. With `FOR UPDATE` it was 0 of 200.
+So 200 trials can also be too few.
+
+These are two examples on one machine. They show that different start times can help, not how often they will.
+
 ## Case studies
 
 Case studies using pgrace, with plans committed before the runs.

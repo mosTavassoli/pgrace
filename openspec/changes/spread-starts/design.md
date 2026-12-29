@@ -36,3 +36,20 @@ failure. Also not taken over: requiring a `reset`. Operations no longer run alon
   proof".
 - [The delay is much too long] -> Most delayed trials run one after another. The other half still start together.
 - [Trials take longer] -> By at most the planned delay in every second trial.
+
+## Result with the final code
+
+Same Fineract server (commit 9acebab, PostgreSQL 18.3) on one Windows machine with Docker, on December 29. One caller sends some GET requests
+before its approval. Violated trials of 200:
+
+| GET requests first | Common start | `spreadStarts(100 ms)`, 3 rounds | First hit at trial |
+|---|---|---|---|
+| 0 | 200 | 112, 113, 112 | 1, 1, 1 |
+| 1 | 177 | 110, 110, 105 | 1, 1, 1 |
+| 3 | 0 | 12, 13, 11 | 2, 2, 2 |
+| 10 | 0 | 13, 12, 10 | 16, 6, 6 |
+
+- With a longest delay of 30 ms and 10 requests, 0 of 200 were violated: the delay was too short.
+- With the fix from Fineract's pull request 7566, 0 of 200 were violated, with 0 and with 3 requests, with and without `spreadStarts`.
+- The extra GET requests were added for this test. We chose 100 ms after seeing the first experiment, where the slowest caller needed 108 ms.
+  A user who does not know the duration may choose a worse value.

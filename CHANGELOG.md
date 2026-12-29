@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 **Added**
 
-- `race(op1, op2, ...)` runs different operations at the same time, one worker for each.
-- `spreadStarts(maxDelay)` also tries different start times. This can find a race that a common start misses because one operation is slower
-  than the other. Opt-in, for exactly two workers.
+- `race(op1, op2, ...)` runs different operations at the same time, one worker for each, for example "pay" and "cancel".
+- `spreadStarts(maxDelay)` also tries different start times. This can find a race that a common start misses because one operation does more
+  work before its risky read. Every second trial delays one of the two operations by up to `maxDelay`, so choose about the duration of the
+  slower one and use many trials. It is opt-in, for exactly two workers. A pass is still not proof.
+
+Existing public methods, records and reports are unchanged. The reasons, measurements and limits are in
+[`openspec/`](openspec/changes/archive/2026-12-29-spread-starts/design.md).
 
 ## 0.2.1
 

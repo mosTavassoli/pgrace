@@ -5,6 +5,8 @@
 **Added**
 
 - `race(op1, op2, ...)` runs different operations at the same time, one worker for each.
+- `spreadStarts(maxDelay)` also tries different start times. This can find a race that a common start misses because one operation is slower
+  than the other. Opt-in, for exactly two workers.
 
 ## 0.2.1
 

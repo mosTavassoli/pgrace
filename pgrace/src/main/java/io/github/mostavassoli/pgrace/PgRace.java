@@ -43,6 +43,7 @@ public final class PgRace {
     private boolean springTransaction;
     private int trials = 1;
     private Duration timeout = Duration.ofSeconds(30);
+    private Duration maxDelay = Duration.ZERO;
 
     private PgRace(DataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
@@ -214,6 +215,25 @@ public final class PgRace {
     }
 
     /**
+     * Also tries different start times. This can find a race that a common start misses because one operation does more
+     * work before its risky read than the other. Odd trials still start both workers together. Even trials delay one of
+     * them, by a planned time that is the same in every run.
+     *
+     * <p>Needs exactly two workers and at least two trials. Use many trials, for example 200. A pass is still not proof.
+     * @param maxDelay the longest delay, shorter than the trial timeout. About the duration of the slower operation is
+     *                 a good start
+     * @return this builder
+     */
+    public PgRace spreadStarts(Duration maxDelay) {
+        Objects.requireNonNull(maxDelay, "maxDelay");
+        if (maxDelay.isZero() || maxDelay.isNegative()) {
+            throw new IllegalArgumentException("Longest delay must be positive");
+        }
+        this.maxDelay = maxDelay;
+        return this;
+    }
+
+    /**
      * Sets the time limit for each trial, including reset and invariant queries.
      * @param duration a positive time limit (30 seconds by default)
      * @return this builder
@@ -261,6 +281,17 @@ public final class PgRace {
         if (expectedRejections != null && expectedRejections > 0 && rejections.isEmpty()) {
             throw new IllegalStateException("Declare the expected rejection types with rejectsWith");
         }
+        if (!maxDelay.isZero()) {
+            if (workers != 2) {
+                throw new IllegalStateException("spreadStarts needs exactly two workers");
+            }
+            if (trials < 2) {
+                throw new IllegalStateException("spreadStarts needs at least two trials");
+            }
+            if (maxDelay.compareTo(timeout) >= 0) {
+                throw new IllegalStateException("The longest delay must be shorter than the trial timeout");
+            }
+        }
         springTransaction = Hints.springTransactionOpen();
         if (checkPool) {
             verifyPoolCapacity();
@@ -273,7 +304,7 @@ public final class PgRace {
     }
 
     private RaceReport report(List<TrialResult> results) {
-        return new RaceReport(results, checkPool ? workers : 0, resetSql == null, springTransaction);
+        return new RaceReport(results, checkPool ? workers : 0, resetSql == null, springTransaction, maxDelay);
     }
 
     private void verifyPoolCapacity() {
@@ -348,7 +379,7 @@ public final class PgRace {
             resetData();
         }
         checkTime(start, budget);
-        OperationResult[] outcomes = raceOperations(start, budget);
+        OperationResult[] outcomes = raceOperations(plannedDelay(number, maxDelay), start, budget);
         var counts = new EnumMap<Outcome, Integer>(Outcome.class);
         for (var outcome : Outcome.values()) {
             counts.put(outcome, 0);
@@ -405,7 +436,21 @@ public final class PgRace {
         }
     }
 
-    private OperationResult[] raceOperations(long start, long budget) throws InterruptedException, TimeoutException {
+    /**
+     * Zero in odd trials. Even trials spread evenly between {@code -max} and {@code max}, using the golden ratio.
+     * @return nanoseconds by which the second worker starts later; if negative, the first worker does
+     */
+    static long plannedDelay(int trial, Duration max) {
+        if (trial % 2 != 0) {
+            return 0;
+        }
+        double position = trial / 2 * 0.6180339887498949 % 1;
+        return (long) ((2 * position - 1) * TimeUnit.NANOSECONDS.convert(max));
+    }
+
+    /** @param delay see {@link #plannedDelay} */
+    private OperationResult[] raceOperations(long delay, long start, long budget)
+            throws InterruptedException, TimeoutException {
         var ready = new CountDownLatch(workers);
         var gate = new CountDownLatch(1);
         var threads = new ArrayList<Thread>();
@@ -419,6 +464,7 @@ public final class PgRace {
                     ready.countDown();
                     try {
                         gate.await();
+                        TimeUnit.NANOSECONDS.sleep(index == 0 ? -delay : index == 1 ? delay : 0); // Negative: no wait.
                     } catch (InterruptedException e) {
                         return;
                     }

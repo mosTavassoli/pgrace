@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 
 import io.github.mostavassoli.pgrace.RaceReport.InvariantResult;
@@ -28,6 +29,11 @@ public final class PgRace {
     private record Invariant(String name, String sql) {}
 
     private record OperationResult(Outcome outcome, Throwable error) {}
+
+    /** Waits before a delayed start. */
+    interface Waiter {
+        void await(long nanos) throws InterruptedException;
+    }
 
     private final DataSource dataSource;
     private final List<Invariant> invariants = new ArrayList<>();
@@ -44,6 +50,7 @@ public final class PgRace {
     private int trials = 1;
     private Duration timeout = Duration.ofSeconds(30);
     private Duration maxDelay = Duration.ZERO;
+    Waiter waiter = TimeUnit.NANOSECONDS::sleep; // Tests replace it.
 
     private PgRace(DataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
@@ -217,17 +224,18 @@ public final class PgRace {
     /**
      * Also tries different start times. This can find a race that a common start misses because one operation does more
      * work before its risky read than the other. Odd trials still start both workers together. Even trials delay one of
-     * them, by a planned time that is the same in every run.
+     * them, sometimes the first operation and sometimes the second. The planned delays are the same in every run; the
+     * real ones can be a little longer.
      *
      * <p>Needs exactly two workers and at least two trials. Use many trials, for example 200. A pass is still not proof.
-     * @param maxDelay the longest delay, shorter than the trial timeout. About the duration of the slower operation is
-     *                 a good start
+     * @param maxDelay the longest planned delay, at least one millisecond and shorter than the trial timeout. About the
+     *                 duration of the slower operation is a good start
      * @return this builder
      */
     public PgRace spreadStarts(Duration maxDelay) {
         Objects.requireNonNull(maxDelay, "maxDelay");
-        if (maxDelay.isZero() || maxDelay.isNegative()) {
-            throw new IllegalArgumentException("Longest delay must be positive");
+        if (maxDelay.compareTo(Duration.ofMillis(1)) < 0) {
+            throw new IllegalArgumentException("Longest delay must be at least 1 ms");
         }
         this.maxDelay = maxDelay;
         return this;
@@ -345,14 +353,17 @@ public final class PgRace {
     private TrialResult runTrial(int number, List<TrialResult> completed) {
         long start = System.nanoTime();
         long budget = TimeUnit.NANOSECONDS.convert(timeout);
-        var trial = new FutureTask<>(() -> executeTrial(number, start, budget));
+        var abandoned = new AtomicBoolean();
+        var trial = new FutureTask<>(() -> executeTrial(number, abandoned, start, budget));
         daemon("pgrace-trial-" + number, trial).start();
         try {
             return trial.get(Math.max(0, budget - (System.nanoTime() - start)), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
+            abandoned.set(true); // Before the interrupt, so that a delayed worker cannot start in between.
             trial.cancel(true);
             throw timeoutFailure(number, e, completed);
         } catch (InterruptedException e) {
+            abandoned.set(true);
             trial.cancel(true);
             Thread.currentThread().interrupt();
             throw new RaceAbortedError("Trial " + number + " was interrupted. Work may still be running",
@@ -373,13 +384,13 @@ public final class PgRace {
                 cause, partial, trials, addHint ? Hints.SPRING_TRANSACTION : "");
     }
 
-    private TrialResult executeTrial(int number, long start, long budget) throws Exception {
+    private TrialResult executeTrial(int number, AtomicBoolean abandoned, long start, long budget) throws Exception {
         checkTime(start, budget);
         if (resetSql != null) {
             resetData();
         }
         checkTime(start, budget);
-        OperationResult[] outcomes = raceOperations(plannedDelay(number, maxDelay), start, budget);
+        OperationResult[] outcomes = raceOperations(plannedDelay(number, maxDelay), abandoned, start, budget);
         var counts = new EnumMap<Outcome, Integer>(Outcome.class);
         for (var outcome : Outcome.values()) {
             counts.put(outcome, 0);
@@ -437,7 +448,7 @@ public final class PgRace {
     }
 
     /**
-     * Zero in odd trials. Even trials spread evenly between {@code -max} and {@code max}, using the golden ratio.
+     * Zero in odd trials. Over many trials, the even ones cover the range evenly, between {@code -max} and {@code max}, using the golden ratio.
      * @return nanoseconds by which the second worker starts later; if negative, the first worker does
      */
     static long plannedDelay(int trial, Duration max) {
@@ -449,7 +460,7 @@ public final class PgRace {
     }
 
     /** @param delay see {@link #plannedDelay} */
-    private OperationResult[] raceOperations(long delay, long start, long budget)
+    private OperationResult[] raceOperations(long delay, AtomicBoolean abandoned, long start, long budget)
             throws InterruptedException, TimeoutException {
         var ready = new CountDownLatch(workers);
         var gate = new CountDownLatch(1);
@@ -460,11 +471,17 @@ public final class PgRace {
             for (int i = 0; i < workers; i++) {
                 checkTime(start, budget);
                 int index = i;
+                long wait = i == 0 ? -delay : i == 1 ? delay : 0; // Negative: the other worker waits.
                 var thread = daemon("pgrace-worker-" + (i + 1), () -> {
                     ready.countDown();
                     try {
                         gate.await();
-                        TimeUnit.NANOSECONDS.sleep(index == 0 ? -delay : index == 1 ? delay : 0); // Negative: no wait.
+                        if (wait > 0) {
+                            waiter.await(wait);
+                            if (abandoned.get() || System.nanoTime() - start >= budget) {
+                                return;
+                            }
+                        }
                     } catch (InterruptedException e) {
                         return;
                     }
@@ -485,6 +502,7 @@ public final class PgRace {
             for (var thread : threads) {
                 thread.join();
             }
+            checkTime(start, budget); // A worker that woke up too late has no outcome.
             finished = true;
             return outcomes;
         } finally {

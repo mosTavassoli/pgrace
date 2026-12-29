@@ -26,7 +26,7 @@ When requested, the library SHALL release the workers together in odd trials. In
 - **THEN** that worker does not run its operation
 
 ### Requirement: Settings that cannot work are rejected
-The library SHALL reject a run with spread start times before touching the database if it does not have exactly two workers, has fewer than two trials, or has a longest delay that is not shorter than the trial timeout. The longest delay SHALL be positive.
+The library SHALL reject a run with spread start times before touching the database if it does not have exactly two workers, has fewer than two trials, or has a longest delay that is not shorter than the trial timeout. The longest delay SHALL be at least 1 ms.
 
 #### Scenario: Three workers
 - **WHEN** a race with three workers asks for spread start times

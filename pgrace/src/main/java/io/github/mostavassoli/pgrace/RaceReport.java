@@ -236,7 +236,7 @@ public final class RaceReport {
 
     private String describeStarts() {
         int delayed = trials.size() / 2; // Trials are numbered from one, and every even one has a delay.
-        return "Start times: " + (trials.size() - delayed) + " trials together, " + delayed + " up to "
+        return "Planned start times: " + (trials.size() - delayed) + " trials together, " + delayed + " up to "
                 + millis(TimeUnit.NANOSECONDS.convert(maxDelay)) + " apart.";
     }
 

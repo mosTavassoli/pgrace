@@ -12,7 +12,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -87,29 +90,28 @@ class PgRaceTest {
         assertThrows(NullPointerException.class, () -> race.race(null, () -> {}));
         assertThrows(NullPointerException.class, () -> race.race(() -> {}, null));
         assertThrows(NullPointerException.class, () -> race.race(() -> {}, () -> {}, () -> {}, null));
+        assertThrows(NullPointerException.class, () -> race.race(() -> {}, () -> {}, (ThrowingRunnable[]) null));
         race.race(() -> {}, () -> {}).expectSuccesses(3);
         assertThrows(IllegalStateException.class, race::run);
     }
 
     @Test
     void runsEachDifferentOperationOnceAtTheSameTime() {
-        var allStarted = new AtomicReference<>(new CountDownLatch(3));
-        var calls = new java.util.concurrent.ConcurrentLinkedQueue<String>();
-        for (int trial = 0; trial < 3; trial++) {
-            allStarted.set(new CountDownLatch(3));
-            calls.clear();
-            PgRace.on(UNUSED).race(meet("pay", calls, allStarted), meet("cancel", calls, allStarted),
-                    meet("refund", calls, allStarted)).expectSuccesses(3).run().assertNoViolations();
-            assertEquals(List.of("cancel", "pay", "refund"), calls.stream().sorted().toList());
+        var allStarted = new CyclicBarrier(3);
+        var calls = new ConcurrentLinkedQueue<String>();
+        PgRace.on(UNUSED).race(meet("pay", calls, allStarted), meet("cancel", calls, allStarted),
+                meet("refund", calls, allStarted)).expectSuccesses(3).trials(3).run().assertNoViolations();
+        var all = List.copyOf(calls);
+        assertEquals(9, all.size());
+        for (int i = 0; i < 9; i += 3) {
+            assertEquals(List.of("cancel", "pay", "refund"), all.subList(i, i + 3).stream().sorted().toList());
         }
     }
 
-    private static ThrowingRunnable meet(String name, java.util.Queue<String> calls,
-            AtomicReference<CountDownLatch> allStarted) {
+    private static ThrowingRunnable meet(String name, Queue<String> calls, CyclicBarrier allStarted) {
         return () -> {
             calls.add(name);
-            allStarted.get().countDown();
-            assertTrue(allStarted.get().await(5, TimeUnit.SECONDS));
+            allStarted.await(5, TimeUnit.SECONDS);
         };
     }
 
@@ -118,6 +120,7 @@ class PgRaceTest {
         var report = PgRace.on(UNUSED).race(() -> {}, () -> { throw new IllegalStateException("already paid"); })
                 .rejectsWith(IllegalStateException.class).expectSuccesses(1).expectRejections(1).trials(3).run();
         report.assertNoViolations();
+        assertEquals(3, report.trials().size());
         for (var trial : report.trials()) {
             assertEquals(1, trial.counts().get(Outcome.SUCCESS));
             assertEquals(1, trial.counts().get(Outcome.REJECTED));
@@ -525,6 +528,13 @@ class PgRaceTest {
         assertEquals(3, pool.peak.get());
         assertEquals(0, pool.open.get());
         assertTrue(report.toString().endsWith("Pool capacity: 3 connections held at once before the first trial."));
+    }
+
+    @Test
+    void poolCheckCountsDifferentOperations() {
+        var pool = new FakePool(3);
+        PgRace.on(pool.source).race(() -> {}, () -> {}, () -> {}).expectSuccesses(3).checkPoolCapacity().run();
+        assertEquals(3, pool.peak.get());
     }
 
     @Test

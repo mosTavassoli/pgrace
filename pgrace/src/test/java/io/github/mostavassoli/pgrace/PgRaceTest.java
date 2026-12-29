@@ -82,6 +82,61 @@ class PgRaceTest {
     }
 
     @Test
+    void validatesDifferentOperations() {
+        var race = PgRace.on(UNUSED);
+        assertThrows(NullPointerException.class, () -> race.race(null, () -> {}));
+        assertThrows(NullPointerException.class, () -> race.race(() -> {}, null));
+        assertThrows(NullPointerException.class, () -> race.race(() -> {}, () -> {}, () -> {}, null));
+        race.race(() -> {}, () -> {}).expectSuccesses(3);
+        assertThrows(IllegalStateException.class, race::run);
+    }
+
+    @Test
+    void runsEachDifferentOperationOnceAtTheSameTime() {
+        var allStarted = new AtomicReference<>(new CountDownLatch(3));
+        var calls = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        for (int trial = 0; trial < 3; trial++) {
+            allStarted.set(new CountDownLatch(3));
+            calls.clear();
+            PgRace.on(UNUSED).race(meet("pay", calls, allStarted), meet("cancel", calls, allStarted),
+                    meet("refund", calls, allStarted)).expectSuccesses(3).run().assertNoViolations();
+            assertEquals(List.of("cancel", "pay", "refund"), calls.stream().sorted().toList());
+        }
+    }
+
+    private static ThrowingRunnable meet(String name, java.util.Queue<String> calls,
+            AtomicReference<CountDownLatch> allStarted) {
+        return () -> {
+            calls.add(name);
+            allStarted.get().countDown();
+            assertTrue(allStarted.get().await(5, TimeUnit.SECONDS));
+        };
+    }
+
+    @Test
+    void differentOperationsAreClassifiedOneByOne() {
+        var report = PgRace.on(UNUSED).race(() -> {}, () -> { throw new IllegalStateException("already paid"); })
+                .rejectsWith(IllegalStateException.class).expectSuccesses(1).expectRejections(1).trials(3).run();
+        report.assertNoViolations();
+        for (var trial : report.trials()) {
+            assertEquals(1, trial.counts().get(Outcome.SUCCESS));
+            assertEquals(1, trial.counts().get(Outcome.REJECTED));
+        }
+    }
+
+    @Test
+    void theLastRaceCallWins() {
+        var first = new AtomicInteger();
+        var second = new AtomicInteger();
+        PgRace.on(UNUSED).race(first::incrementAndGet, first::incrementAndGet, first::incrementAndGet)
+                .race(2, second::incrementAndGet).expectSuccesses(2).run().assertNoViolations();
+        PgRace.on(UNUSED).race(5, first::incrementAndGet)
+                .race(second::incrementAndGet, second::incrementAndGet).expectSuccesses(2).run().assertNoViolations();
+        assertEquals(0, first.get());
+        assertEquals(4, second.get());
+    }
+
+    @Test
     void successSummaryDoesNotClaimProof() {
         var allStarted = new CountDownLatch(3);
         var report = PgRace.on(UNUSED).race(3, () -> {

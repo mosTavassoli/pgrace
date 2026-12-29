@@ -73,12 +73,12 @@ Look for `VIOLATED` in the output. Maven still ends with `BUILD SUCCESS`, becaus
 <dependency>
     <groupId>io.github.mostavassoli</groupId>
     <artifactId>pgrace</artifactId>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.2.1")`
+Gradle: `testImplementation("io.github.mostavassoli:pgrace:0.3.0")`
 
 **2. Copy this test** and change the reset SQL, the service call, the exception and the expected number. It is for a Spring Boot 4 or 3 app that already uses PostgreSQL. On Spring Boot 3, use the import named in the comment. Add the [Spring test dependencies](docs/guide.md#test-dependencies) for your version and start Docker.
 
@@ -124,6 +124,16 @@ class LastItemRaceTest { // do not put @Transactional here
 **3. Run it.** If pgrace sees a likely setup mistake, it ends with a hint. See also [common problems](docs/guide.md#common-problems).
 
 A pass means that no violation was seen, not that none can happen. [What pgrace can miss](docs/guide.md#what-pgrace-can-miss).
+
+**Two different actions?** Race them against each other:
+
+```java
+.race(() -> orders.pay(1), () -> orders.cancel(1))
+.spreadStarts(Duration.ofMillis(100)) // also start them up to 100 ms apart
+.trials(200)
+```
+
+[When to use this, and how to choose the delay](docs/guide.md#two-different-actions).
 
 ## Or let your AI look for races
 

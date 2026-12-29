@@ -140,6 +140,107 @@ class PgRaceTest {
     }
 
     @Test
+    void plannedDelaysCoverBothDirectionsEvenlyAndNeverChange() {
+        var max = Duration.ofMillis(100);
+        var hit = new java.util.TreeSet<Long>();
+        for (int trial = 1; trial <= 200; trial++) {
+            long delay = PgRace.plannedDelay(trial, max);
+            if (trial % 2 != 0) {
+                assertEquals(0, delay);
+            } else {
+                assertTrue(delay != 0 && Math.abs(delay) <= max.toNanos());
+                hit.add(Math.floorDiv(delay, max.toNanos() / 10)); // Twenty steps of 10 ms from -100 to 100.
+            }
+        }
+        assertEquals(20, hit.size());
+        assertEquals(23.6, PgRace.plannedDelay(2, max) / 1e6, 0.1);
+        assertEquals(-52.8, PgRace.plannedDelay(4, max) / 1e6, 0.1);
+        assertEquals(0, PgRace.plannedDelay(2, Duration.ZERO));
+    }
+
+    @Test
+    void spreadStartsDelaysTheSecondWorkerAndThenTheFirst() {
+        var waits = new ConcurrentLinkedQueue<String>();
+        var race = PgRace.on(UNUSED).race(() -> {}, () -> {}).expectSuccesses(2).trials(4);
+        race.waiter = nanos -> waits.add(Thread.currentThread().getName() + " " + nanos / 1_000_000 + " ms");
+        race.run().assertNoViolations();
+        assertTrue(waits.isEmpty());
+
+        var report = race.spreadStarts(Duration.ofMillis(100)).run();
+        report.assertNoViolations();
+        assertEquals(List.of("pgrace-worker-2 23 ms", "pgrace-worker-1 52 ms"), List.copyOf(waits));
+        assertTrue(report.toString().endsWith("\n  Planned start times: 2 trials together, 2 up to 100.0 ms apart."),
+                report::toString);
+    }
+    @Test
+    void failureShowsThePlannedDelayOfTheFirstFailingTrial() {
+        var ok = Map.of(Outcome.SUCCESS, 1);
+        var bad = Map.of(Outcome.SUCCESS, 2);
+        var one = new TrialResult(1, ok, List.of(), 1, null);
+        var two = new TrialResult(2, ok, List.of(), 1, null);
+        var three = new TrialResult(3, ok, List.of(), 1, null);
+        var max = Duration.ofMillis(100);
+        assertTrue(new RaceReport(List.of(new TrialResult(1, bad, List.of(), 1, null)), 0, false, false, max).toString()
+                .endsWith("\n\nPlanned start times: 1 trials together, 0 up to 100.0 ms apart. In trial 1, both workers started together."));
+        assertTrue(new RaceReport(List.of(one, new TrialResult(2, bad, List.of(), 1, null)), 0, false, false, max)
+                .toString().endsWith("In trial 2, worker 2 was planned to start 23.6 ms later."));
+        assertTrue(new RaceReport(List.of(one, two, three, new TrialResult(4, bad, List.of(), 1, null)), 0, false, false,
+                max).toString().endsWith("In trial 4, worker 1 was planned to start 52.8 ms later."));
+    }
+
+    @Test
+    void validatesSpreadStarts() {
+        assertThrows(NullPointerException.class, () -> PgRace.on(UNUSED).spreadStarts(null));
+        assertThrows(IllegalArgumentException.class, () -> PgRace.on(UNUSED).spreadStarts(Duration.ZERO));
+        assertThrows(IllegalArgumentException.class, () -> PgRace.on(UNUSED).spreadStarts(Duration.ofNanos(999_999)));
+        var delay = Duration.ofMillis(10);
+        assertInvalid(PgRace.on(UNUSED).race(3, () -> {}).expectSuccesses(3).trials(2).spreadStarts(delay),
+                "spreadStarts needs exactly two workers");
+        assertInvalid(PgRace.on(UNUSED).race(2, () -> {}).expectSuccesses(2).spreadStarts(delay),
+                "spreadStarts needs at least two trials");
+        assertInvalid(PgRace.on(UNUSED).race(2, () -> {}).expectSuccesses(2).trials(2).spreadStarts(delay)
+                .trialTimeout(delay), "The longest delay must be shorter than the trial timeout");
+    }
+
+    @Test
+    void aWaitingWorkerDoesNotRunAfterAnInterrupt() throws InterruptedException {
+        abortWhileTheSecondWorkerWaits(Duration.ofSeconds(30), true, "Trial 2 was interrupted");
+    }
+
+    @Test
+    void aWaitingWorkerDoesNotRunAfterATimeout() throws InterruptedException {
+        abortWhileTheSecondWorkerWaits(Duration.ofSeconds(1), false, "Trial 2 timed out");
+    }
+
+    private static void abortWhileTheSecondWorkerWaits(Duration timeout, boolean interrupt, String message)
+            throws InterruptedException {
+        var waiting = new AtomicReference<Thread>();
+        var entered = new CountDownLatch(1);
+        var aborted = new CountDownLatch(1);
+        var secondCalls = new AtomicInteger();
+        var failure = new AtomicReference<RaceAbortedError>();
+        var race = PgRace.on(UNUSED).race(() -> {}, secondCalls::incrementAndGet).expectSuccesses(2).trials(2)
+                .trialTimeout(timeout).spreadStarts(Duration.ofMillis(100));
+        race.waiter = nanos -> {
+            waiting.set(Thread.currentThread());
+            entered.countDown();
+            awaitIgnoringInterrupts(aborted); // As if it woke up just before the interrupt arrived.
+        };
+        var runner = PgRace.daemon("runner", () -> failure.set(assertThrows(RaceAbortedError.class, race::run)));
+        runner.start();
+        assertTrue(entered.await(20, TimeUnit.SECONDS));
+        if (interrupt) {
+            runner.interrupt();
+        }
+        runner.join(20_000);
+        aborted.countDown();
+        waiting.get().join(20_000);
+        assertFalse(waiting.get().isAlive());
+        assertEquals(1, secondCalls.get());
+        assertTrue(failure.get().getMessage().startsWith(message), failure.get()::getMessage);
+        assertEquals(1, failure.get().partialReport().trials().size());
+    }
+    @Test
     void successSummaryDoesNotClaimProof() {
         var allStarted = new CountDownLatch(3);
         var report = PgRace.on(UNUSED).race(3, () -> {
@@ -192,9 +293,9 @@ class PgRaceTest {
         var counts = Map.of(Outcome.SUCCESS, 2);
         var first = new TrialResult(1, counts, List.of(), 1, null);
         var second = new TrialResult(2, counts, List.of(), 1, null);
-        assertTrue(new RaceReport(List.of(second), 0, true, false).toString().endsWith(Hints.RESET));
-        assertFalse(new RaceReport(List.of(second), 0, false, false).toString().contains("Hint:"));
-        assertFalse(new RaceReport(List.of(first, second), 0, true, false).toString().contains("Hint:"));
+        assertTrue(new RaceReport(List.of(second), 0, true, false, Duration.ZERO).toString().endsWith(Hints.RESET));
+        assertFalse(new RaceReport(List.of(second), 0, false, false, Duration.ZERO).toString().contains("Hint:"));
+        assertFalse(new RaceReport(List.of(first, second), 0, true, false, Duration.ZERO).toString().contains("Hint:"));
     }
 
     @Test
@@ -230,8 +331,8 @@ class PgRaceTest {
     void springHintIsOnlyForOperationErrors() {
         var failed = new TrialResult(1, Map.of(Outcome.ERROR, 1), List.of(), null, new AssertionError("broken"));
         var violated = new TrialResult(1, Map.of(Outcome.SUCCESS, 2), List.of(), 1, null);
-        assertTrue(new RaceReport(List.of(failed), 0, false, true).toString().endsWith(Hints.SPRING_TRANSACTION));
-        assertFalse(new RaceReport(List.of(violated), 0, false, true).toString().contains("Hint:"));
+        assertTrue(new RaceReport(List.of(failed), 0, false, true, Duration.ZERO).toString().endsWith(Hints.SPRING_TRANSACTION));
+        assertFalse(new RaceReport(List.of(violated), 0, false, true, Duration.ZERO).toString().contains("Hint:"));
         assertFalse(Hints.springTransactionOpen(), "Spring is not on this classpath");
     }
 

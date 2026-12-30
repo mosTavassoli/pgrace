@@ -5,11 +5,22 @@
 
 **What happens when 10 customers buy your last item at the same moment?**
 
-pgrace is a Java test library. It runs your code many times at once against a PostgreSQL test database and checks whether too many calls succeed or the saved data breaks your rules.
+If all 10 get it, you have a race condition. Normal tests usually miss it. pgrace helps you find it in Java or Kotlin apps that use PostgreSQL:
 
-**[Run the demo](#see-it-yourself)** or **[test your own code](#use-it-in-your-app)**
+- **You don't know where to look?** Let your AI agent check your project with the [race-hunter skill](#let-your-ai-look-for-races). It finds suspicious code and uses pgrace to test which bugs are real. It reproduced races in [5 of 5 randomly selected open-source apps](#tried-on-real-projects).
+- **You know what to test?** [Write a pgrace test](#use-it-in-your-app). It runs your code many times at once on a real database and checks the saved data.
 
-An AI using pgrace reproduced races in 5 of 5 randomly selected open-source apps. [See the results and their limits](#tried-on-real-projects).
+Just curious? [Run the demo](#see-it-yourself).
+
+## Let your AI look for races
+
+Copy the [race-hunter skill](skills/race-hunter/README.md) into your AI coding agent, open a disposable copy of your project, and ask:
+
+```text
+/race-hunter Check this project. Write the report and all test files to ../race-hunter-report.
+```
+
+You get a report on up to three suspicions, each with a clear verdict and commands to repeat the test. It never posts anything. In our trials a run took between 36 minutes and almost 3 hours. Read the [safety notes](skills/race-hunter/README.md#safety) first.
 
 ## The bug
 
@@ -135,9 +146,14 @@ A pass means that no violation was seen, not that none can happen. [What pgrace 
 
 [When to use this, and how to choose the delay](docs/guide.md#two-different-actions).
 
-## Or let your AI look for races
+## Why not write it yourself?
 
-Don't know where to start? The [race-hunter skill](skills/race-hunter/README.md) lets an AI coding agent search your project, write the pgrace tests and give you a report.
+For one simple test, you can. A thread pool and a `CountDownLatch` are enough. pgrace helps when you want more:
+
+- **Many tries:** it resets the data, runs the race again and tells you how often it failed.
+- **The saved data:** it checks your rules in the database after every try, not only what the calls returned.
+- **Clear results:** "sold out", a database conflict and a real error are counted separately.
+- **Fewer false passes:** it can check for a connection pool that is too small, and try different start times.
 
 ## Tried on real projects
 
